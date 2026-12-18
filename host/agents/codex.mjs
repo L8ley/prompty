@@ -5,7 +5,7 @@ const maxPages = 50
 const restricted = new Set(['enteredReviewMode', 'exitedReviewMode', 'contextCompaction'])
 
 async function* pages(client, method, params = {}) {
-  let cursor
+  let cursor = params.cursor
   for (let page = 0; page < maxPages; page++) {
     const { data, nextCursor } = await client.call(method, { ...params, cursor, limit: pageLimit })
     if (!Array.isArray(data) || data.length > pageLimit) throw new Error('Invalid Codex page')
@@ -23,8 +23,8 @@ function activity(status) {
     case 'idle': return 'idle'
     case 'active':
       if (!Array.isArray(status.activeFlags)) return
+      if (status.activeFlags.includes('waitingOnUserInput')) return 'waiting'
       if (status.activeFlags.includes('waitingOnApproval')) return 'approval'
-      if (status.activeFlags.length) return 'waiting'
       // Observers can see an active thread while its running tool is absent from the turn summary.
       return 'working'
   }
@@ -39,16 +39,72 @@ function preview(items) {
       /^[\p{L}\p{M} ,.'!?-]+$/u.test(text) && !/\b(secret|password|key|token|passphrase)\b/i.test(text)) return text
 }
 
-async function inspect(client, entry, metadata, { generation, revision, allowIdle }) {
+function collectQuestions(pending, item) {
+  if (item.type === 'agentMessage' && item.delivery === 'async' && Array.isArray(item.questions)) {
+    for (const index of item.questions.keys()) {
+      pending.add(JSON.stringify(['request_user_input_async', item.id, index]))
+    }
+  }
+  // CLI submissions carry a client ID and dismiss the tray. Direct turn/start dictation leaves it open.
+  if (!pending.size || item.type !== 'userMessage' || !item.clientId || !Array.isArray(item.content)) return
+  const text = item.content.find(part => part?.type === 'text')?.text
+  const reply = /^<send_user_message_question_reply>\s*(\[.*\])\s*<\/send_user_message_question_reply>$/s.exec(text)
+  if (!reply) {
+    pending.clear()
+    return
+  }
+  let answers
+  try {
+    answers = JSON.parse(reply[1])
+  } catch (error) {
+    if (error instanceof SyntaxError) return
+    throw error
+  }
+  if (!Array.isArray(answers)) return
+  for (const answer of answers) {
+    if (typeof answer?.answer === 'string') pending.delete(answer.questionItemId)
+  }
+}
+
+// Turn summaries omit replies and can replace a question with a later message.
+async function hasOpenQuestions(client, { questions, onError }, threadId, turn) {
+  if (turn?.status !== 'inProgress' || !uuid.test(turn.id)) {
+    questions.delete(threadId)
+    return false
+  }
+  const previous = questions.get(threadId)
+  const sameTurn = previous?.turnId === turn.id
+  const pending = new Set(sameTurn ? previous.pending : [])
+  let anchor = sameTurn ? previous.anchor : undefined
+  const params = {
+    threadId, turnId: turn.id, cursor: anchor ? { type: 'item', itemId: anchor } : undefined,
+    deferImages: true, deferOutput: { commandExecution: true, mcpToolCall: true },
+  }
+  try {
+    for await (const entries of pages(client, 'thread/items/list', params)) {
+      for (const { item, turnId } of entries) {
+        if (turnId !== turn.id || typeof item?.id !== 'string') throw new Error('Invalid Codex item')
+        collectQuestions(pending, item)
+        if (item.completedAtMs != null || item.type === 'userMessage' || item.questions?.length) anchor = item.id
+      }
+    }
+  } catch (error) {
+    onError(new Error('Cannot refresh Codex questions.', { cause: error }))
+    if (sameTurn) previous.anchor = undefined
+    return sameTurn && previous.pending.size > 0
+  }
+  questions.set(threadId, { turnId: turn.id, pending, anchor })
+  return pending.size > 0
+}
+
+async function inspect(client, entry, metadata, turn, { generation, revision, allowIdle }) {
   const threadId = metadata.id
-  const { data } = await client.call('thread/turns/list', { threadId, limit: 1, itemsView: 'summary' })
   const { thread } = await client.call('thread/read', { threadId })
   if (thread?.id !== threadId || thread.cwd !== metadata.cwd || thread.parentThreadId ||
-      thread.sessionId !== metadata.sessionId || !Array.isArray(data)) return
+      thread.sessionId !== metadata.sessionId) return
   const state = activity(thread.status)
   if (!state) return
   const row = { ...entry, state }
-  const turn = data[0]
   const epoch = revision(threadId)
   row.revision = handle(generation, entry.id, epoch, turn?.id, turn?.status, state)
   const destination = { threadId, turnId: turn?.id, epoch, row }
@@ -67,12 +123,11 @@ async function inspect(client, entry, metadata, { generation, revision, allowIdl
 
   if (turn.status === 'inProgress' && ['working', 'waiting', 'approval'].includes(state)) {
     row.currentTurn = token
-    if (state === 'working' && writable) row.actions.push('steer')
+    if (state === 'working' && writable && !thread.status.activeFlags.length) row.actions.push('steer')
   }
   if (state === 'idle' && turn.status === 'completed') {
     row.lastCompletedTurn = token
     row.detail = preview(turn.items)
-    if (row.detail?.trimEnd().endsWith('?')) row.state = 'waiting'
     if (writable && allowIdle) row.actions.push('send')
   }
   if (state === 'idle' && turn.status === 'failed') row.state = 'error'
@@ -83,8 +138,9 @@ async function inspect(client, entry, metadata, { generation, revision, allowIdl
 // Already-loaded threads accept input directly. Resuming could reopen an unloaded
 // thread and would make this client a recipient for native approval requests.
 export async function discover(client, options) {
-  const { roots, selected, generation } = options
+  const { roots, selected, generation, questions } = options
   const rows = []
+  const loaded = new Set()
   let target
   for await (const ids of pages(client, 'thread/loaded/list')) {
     if (!ids.length) continue
@@ -99,14 +155,32 @@ export async function discover(client, options) {
         if (!state) continue
         const entry = await session(roots, 'Codex', thread.id, thread.cwd, thread.name)
         if (!entry) continue
-        if (entry.id !== selected) {
-          rows.push({ ...entry, state, revision: handle(generation, thread.id, state) })
-          continue
+        if (thread.status.type === 'active') loaded.add(thread.id)
+        const isSelected = entry.id === selected
+        let row = { ...entry, state, revision: handle(generation, thread.id, state) }
+        if (isSelected || (questions && thread.status.type === 'active')) {
+          const { data } = await client.call('thread/turns/list', {
+            threadId: thread.id, limit: 1, itemsView: isSelected ? 'summary' : 'notLoaded',
+          })
+          if (!Array.isArray(data)) continue
+          const turn = data[0]
+          if (isSelected) {
+            target = await inspect(client, entry, thread, turn, options)
+            if (!target) continue
+            row = target.row
+          }
+          if (questions && ['working', 'approval'].includes(row.state) &&
+              await hasOpenQuestions(client, options, thread.id, turn)) {
+            row.state = 'waiting'
+            row.detail = 'Answer on your computer'
+          }
         }
-        target = await inspect(client, entry, thread, options)
-        if (target) rows.push(target.row)
+        rows.push(row)
       }
     }
+  }
+  if (questions) {
+    for (const id of questions.keys()) if (!loaded.has(id)) questions.delete(id)
   }
   return { rows, target }
 }

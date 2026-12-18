@@ -86,7 +86,10 @@ export async function connectCodex(env, onEvent, onClose) {
   try {
     await once(socket, 'open')
     const clientInfo = { name: 'prompty', version: '0.1.0' }
-    const { userAgent } = await call('initialize', { clientInfo })
+    // The tested daemons can omit images and tool output from the question scan.
+    const supportsQuestionHistory = supportedVersions.has(daemon.appServerVersion)
+    const capabilities = { experimentalApi: supportsQuestionHistory }
+    const { userAgent } = await call('initialize', { clientInfo, capabilities })
     socket.send(JSON.stringify({ method: 'initialized' }))
     const version = daemon.appServerVersion
     // A daemon started by the terminal retains its original name and appends the new client.
@@ -95,7 +98,7 @@ export async function connectCodex(env, onEvent, onClose) {
       (userAgent.startsWith(`codex-tui/${version} `) &&
         userAgent.endsWith(` (${clientInfo.name}; ${clientInfo.version})`))
     )
-    return { call, close, canWrite }
+    return { call, close, canWrite, supportsQuestionHistory }
   } catch (error) {
     close()
     throw error

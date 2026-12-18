@@ -38,6 +38,13 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
         case 'thread/loaded/list': result = { data: boundary.unloaded ? [] : [thread.id] }; break
         case 'thread/list': result = { data: [thread] }; break
         case 'thread/turns/list': result = { data: [turn] }; break
+        case 'thread/items/list': {
+          if (boundary.historyError) return socket.send(JSON.stringify({ id, error: { code: -32602 } }))
+          const items = boundary.history ?? []
+          const start = params.cursor ? items.findIndex(item => item.id === params.cursor.itemId) + 1 : 0
+          result = { data: items.slice(start).map(item => ({ turnId: turn.id, item })) }
+          break
+        }
         case 'thread/read': result = { thread }; break
         case 'turn/start':
         case 'turn/steer':
@@ -110,12 +117,13 @@ test('rechecks current status before sending and hides unrelated content', async
   assert.deepEqual(writes, [])
 })
 
-test('finished plain questions invite follow-ups without exposing sensitive previews', async t => {
+test('plain replies stay idle and allow follow-ups without exposing sensitive previews', async t => {
   const { selected, thread, turn } = await setup(t)
   thread.status = { type: 'idle' }
   turn.status = 'completed'
   for (const [text, state, detail] of [
-    ['Run tests?', 'waiting', 'Run tests?'],
+    ["Received! How's the animation looking now?", 'idle', "Received! How's the animation looking now?"],
+    ['Run tests?', 'idle', 'Run tests?'],
     ['Finished.', 'idle', 'Finished.'],
     ['Paste the password?', 'idle', undefined],
   ]) {
@@ -125,6 +133,106 @@ test('finished plain questions invite follow-ups without exposing sensitive prev
     assert.equal(row.detail, detail)
     assert.deepEqual(row.actions, ['send'])
   }
+})
+
+function reply(id, index) {
+  const questionItemId = JSON.stringify(['request_user_input_async', id, index])
+  const answers = JSON.stringify([{ answer: 'Private reply', questionItemId }])
+  const text = `<send_user_message_question_reply>\n${answers}\n</send_user_message_question_reply>`
+  return { type: 'userMessage', id: randomUUID(), clientId: randomUUID(), content: [{ type: 'text', text }] }
+}
+
+test('Codex holds the question until all matching answers arrive, even while work continues', async t => {
+  const fixture = await setup(t)
+  const { agents, selected, thread, turn } = fixture
+  const ask = {
+    type: 'agentMessage', delivery: 'async', phase: 'final_answer', id: 'call_one',
+    questions: [{ title: 'First' }, { title: 'Second' }], text: 'Private questions',
+  }
+  turn.items = [ask]
+  fixture.history = [ask]
+  const open = await selected()
+  assert.equal(open.state, 'waiting')
+  assert.equal(open.detail, 'Answer on your computer')
+  assert.ok(!JSON.stringify(open).includes('Private'))
+  assert.ok(open.dictation)
+  fixture.history.push(reply('call_one', 0), reply('different', 1), {
+    type: 'userMessage', id: randomUUID(), clientId: null, content: [{ type: 'text', text: 'Keep going' }],
+  })
+  turn.items = [{ type: 'agentMessage', text: 'Still working', phase: 'commentary' }]
+  assert.equal((await agents.list())[0].state, 'waiting')
+  await agents.select(null)
+  assert.equal((await agents.list())[0].state, 'waiting')
+  await agents.select(open.id)
+  assert.equal((await agents.list())[0].state, 'waiting')
+  thread.status.activeFlags = ['waitingOnApproval']
+  assert.equal((await agents.list())[0].state, 'waiting')
+  fixture.history.push(reply('call_one', 1))
+  assert.equal((await agents.list())[0].state, 'approval')
+  thread.status.activeFlags = ['waitingOnUserInput']
+  assert.equal((await agents.list())[0].state, 'waiting')
+  thread.status.activeFlags = []
+  assert.equal((await agents.list())[0].state, 'working')
+  turn.items = [ask]
+  assert.equal((await agents.list())[0].state, 'working')
+})
+
+test('the Codex question tray closes when a turn ends', async t => {
+  for (const status of ['completed', 'interrupted', 'failed']) {
+    const fixture = await setup(t)
+    const { agents, selected, thread, turn } = fixture
+    turn.items = [{ type: 'agentMessage', delivery: 'async', id: 'call_two', questions: [{ title: 'Choose' }] }]
+    fixture.history = turn.items
+    assert.equal((await selected()).state, 'waiting')
+    turn.status = status
+    thread.status = { type: 'idle' }
+    turn.items = [{ type: 'agentMessage', text: 'Done.' }]
+    const [row] = await agents.list()
+    assert.equal(row.state, { completed: 'completed', interrupted: 'idle', failed: 'error' }[status])
+  }
+})
+
+test('a terminal submission clears the tray while agent updates and direct dictation leave it open', async t => {
+  const fixture = await setup(t)
+  const { agents, selected, turn } = fixture
+  const ask = { type: 'agentMessage', delivery: 'async', id: 'first', questions: [{ title: 'Choose' }] }
+  const message = { type: 'userMessage', id: randomUUID(), clientId: null, content: [{ type: 'text', text: 'Go' }] }
+  turn.items = [{ type: 'agentMessage', id: 'update', text: 'Progress.' }]
+  fixture.history = [ask, turn.items[0], message]
+  assert.equal((await agents.list())[0].state, 'waiting')
+  assert.equal((await selected()).state, 'waiting')
+  fixture.history.push({ ...message, id: randomUUID(), clientId: randomUUID() })
+  turn.items = [ask]
+  assert.equal((await agents.list())[0].state, 'working')
+  fixture.history.push({ ...ask, id: 'next' })
+  assert.equal((await agents.list())[0].state, 'waiting')
+  turn.id = randomUUID()
+  fixture.history = [message]
+  assert.equal((await agents.list())[0].state, 'working')
+})
+
+test('a rejected question history read keeps the session available and does not clear a prompt', async t => {
+  const fixture = await setup(t)
+  const { agents, selected, errors } = fixture
+  fixture.history = [{ type: 'agentMessage', delivery: 'async', id: 'ask', questions: [{ title: 'Choose' }] }]
+  const open = await selected()
+  assert.equal(open.state, 'waiting')
+  fixture.historyError = true
+  const [row] = await agents.list()
+  assert.equal(row?.state, 'waiting')
+  assert.equal(row.dictation, open.dictation)
+  assert.equal(errors.length, 1)
+  fixture.historyError = false
+  fixture.history.push(reply('ask', 0))
+  assert.equal((await agents.list())[0].state, 'working')
+})
+
+test('unknown Codex activity flags do not signal a question or authorize steering', async t => {
+  const { thread, selected } = await setup(t)
+  thread.status.activeFlags = ['unrecognized']
+  const row = await selected()
+  assert.equal(row.state, 'working')
+  assert.deepEqual(row.actions, [])
 })
 
 test('dictation uses one ordinary input on the selected Codex thread in every turn state', async t => {

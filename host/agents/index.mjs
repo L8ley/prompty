@@ -12,6 +12,7 @@ const unknown = 'No receipt. Check your computer before trying again.'
 export function createAgents({ roots, onChange, onError, allowIdle = false, env = process.env }) {
   const status = { codex: 'unavailable', claude: 'unavailable' }
   const epochs = new Map()
+  const questions = new Map()
   let allowed, client, generation, selected, activeTurn, celebration
   let closed = false
   let scanning, sending = false
@@ -48,7 +49,9 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
         client = connection
         status.codex = client.canWrite ? 'connected' : 'read-only'
       }
-      const { rows, target } = await discover(client, options())
+      const { rows, target } = await discover(client, {
+        ...options(), questions: client.supportsQuestionHistory ? questions : undefined, onError,
+      })
       if (target) {
         if (!epochs.has(target.threadId)) epochs.set(target.threadId, target.epoch)
         const row = target.row

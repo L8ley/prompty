@@ -156,7 +156,7 @@ test('a second client steers an existing turn, dictates over the authenticated M
   }
   const initial = await selected()
   assert.equal(initial.detail, 'Fixture reply. Run tests?')
-  assert.equal(initial.state, 'waiting')
+  assert.equal(initial.state, 'idle')
   const submit = (snapshot, mode, text) => agents.send({ id, revision: snapshot.revision, mode, text, canSend: () => true })
   assert.deepEqual(await submit(initial, 'send', 'hold-12'), { status: 'sent' })
   const active = await until(async () => {
