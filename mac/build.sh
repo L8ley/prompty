@@ -11,8 +11,10 @@ mkdir -p "$app/Contents/MacOS" "$resources" "$scratch/Prompty.iconset"
 cd "$root"
 
 minimum=$(plutil -extract LSMinimumSystemVersion raw mac/Info.plist)
-flags=(-swift-version 5 -O -target "$(uname -m)-apple-macos$minimum" -import-objc-header firmware/main/motion.h)
-xcrun swiftc "${flags[@]}" mac/Artwork/*.swift -o "$scratch/artwork"
+flags=(-swift-version 5 -O -target "$(uname -m)-apple-macos$minimum")
+xcrun clang -O2 -mmacosx-version-min="$minimum" -c firmware/main/sprites.c -o "$scratch/sprites.o"
+xcrun swiftc "${flags[@]}" -import-objc-header firmware/main/sprites.h \
+  mac/Artwork/*.swift "$scratch/sprites.o" -lz -o "$scratch/artwork"
 "$scratch/artwork" firmware/main/companions.bin "$resources" "$scratch/Prompty.iconset"
 iconutil --convert icns "$scratch/Prompty.iconset" --output "$resources/Prompty.icns"
 
@@ -37,7 +39,7 @@ fi
 if [[ ${2:-} == --distribution && -n ${SPARKLE_FRAMEWORK:-} ]]; then
   flags+=(-F "$(dirname "$SPARKLE_FRAMEWORK")" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
 fi
-xcrun swiftc "${flags[@]}" mac/*.swift mac/Bluetooth/*.swift -o "$app/Contents/MacOS/Prompty"
+xcrun swiftc "${flags[@]}" -import-objc-header firmware/main/motion.h mac/*.swift mac/Bluetooth/*.swift -o "$app/Contents/MacOS/Prompty"
 mkdir -p "$resources/Licenses"
 cp LICENSE THIRD_PARTY_NOTICES.md mac/Distribution/Notices/speech.txt "$resources/Licenses/"
 cp mac/Artwork/*.svg "$resources/"

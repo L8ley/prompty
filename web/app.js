@@ -37,8 +37,7 @@ let socket,
   level = 0,
   retryMs = 500,
   reconnect
-let expanded = false,
-  resultTimer,
+let resultTimer,
   result = '',
   draftTarget
 const selected = () => snapshot?.sessions.find((s) => s.id === snapshot.selected)
@@ -75,17 +74,15 @@ function paintFace() {
         ? 'At rest'
         : 'Offline'
   const session = sessions[0]
-  session.name = fit(item?.name ?? status, 360, 30)
-  session.project = fit(item?.project ?? '', 175, 21)
   session.agent = item?.agent ?? ''
+  session.approval = item?.state === 'approval'
   session.caption = result || (job ? job.phase : status)
   session.subtitle = item ? fit(item.name, 252, 20) : ''
   let poseIndex = item ? statuses[item.state] : snapshot ? 0 : 7
   if (job) poseIndex = job.phase === 'Listening' ? 1 : 2
   const index = companions.findIndex((c) => c.name === snapshot?.companion)
-  const panel = expanded && item && !job ? 'detail' : 'home'
-  if (index >= 0 && index !== who) choose(index, poseIndex, panel)
-  else change(poseIndex, panel)
+  if (index >= 0 && index !== who) choose(index, poseIndex)
+  else change(poseIndex)
 }
 
 function renderThreads() {
@@ -249,7 +246,6 @@ function applySnapshot(next) {
   const item = selected()
   if (previous?.id !== item?.id || snapshot.message) {
     clearTranscript()
-    expanded = false
     result = ''
     notice = ''
     clearTimeout(resultTimer)
@@ -270,7 +266,6 @@ function clearConnection() {
   snapshot = undefined
   draft.value = ''
   draftTarget = undefined
-  expanded = false
   renderThreads()
   complete(pending ? 'Check the terminal before retrying.' : '')
 }
@@ -456,36 +451,33 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) connect()
 })
 
-function cycle(direction) {
-  if (job || !snapshot?.sessions.length) return
-  const rows = snapshot.sessions
-  const i = rows.indexOf(selected())
-  selectSession(rows[(i + direction + rows.length) % rows.length].id)
-}
-function inspect() {
-  if (job) return discard()
-  expanded = !expanded
-  paintFace()
-}
 let touch
 face.onpointerdown = (e) => {
+  if (e.button !== 0) return
+  if (job) return discard()
+  if (!e.isPrimary) return
   face.setPointerCapture(e.pointerId)
-  touch = e.clientX
+  touch = { x: e.clientX, y: e.clientY }
 }
-face.onpointercancel = () => {
+face.onpointercancel = face.onlostpointercapture = () => {
   touch = undefined
 }
 face.onpointerup = (e) => {
-  if (touch === undefined) return
-  const delta = e.clientX - touch
+  if (!touch || !e.isPrimary) return
+  const dx = e.clientX - touch.x
+  const dy = e.clientY - touch.y
   touch = undefined
-  if (Math.abs(delta) > 40) cycle(delta < 0 ? 1 : -1)
-  else inspect()
+  if (job) return
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) reactToTap(e.clientX)
+}
+face.onclick = (e) => {
+  if (!e.detail && !job) reactToTap()
 }
 face.onkeydown = (e) => {
-  if (e.key === 'Enter') inspect()
-  if (e.key === 'ArrowLeft') cycle(-1)
-  if (e.key === 'ArrowRight') cycle(1)
+  if (e.key === 'Enter' && !e.repeat) {
+    if (job) discard()
+    else reactToTap()
+  }
 }
 paintFace()
 motion()

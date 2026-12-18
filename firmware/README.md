@@ -13,7 +13,9 @@ python -m unittest discover -s tests -v
 (
   set -e
   json="$IDF_PATH/components/json/cJSON"
-  for name in controls motion protocol wire; do
+  cc -std=c11 -Wall -Wextra -Werror -Imain tests/motion_test.c main/sprites.c -lz -o build/motion_test
+  build/motion_test
+  for name in controls protocol wire; do
     cc -std=c11 -Wall -Wextra -Werror -Imain -I"$json" "tests/${name}_test.c" "$json/cJSON.c" -lm -o "build/${name}_test"
     "build/${name}_test"
   done
@@ -26,19 +28,24 @@ python -m unittest discover -s tests -v
 )
 ```
 
-The build embeds the checked-in RGB565 sprite pack. To regenerate it after editing [the shared art](../web/companion.js), set `CHROME` to the path of a Chromium executable and run `node artwork.mjs` in this directory. Rerun the native motion test and rebuild.
+The firmware and the Mac preview share the RGB565 sprite pack and C decoder. The native motion test needs the system zlib headers and library. To regenerate the pack after editing [the shared art](../web/companion.js), set `CHROME` to the path of a Chromium executable and run `node artwork.mjs` in this directory. Rerun the native motion test and rebuild.
 
-To check the transcript on a virtual 466 × 466 RGB565 display, run these commands inside `firmware` after the first firmware build. They compile the same LVGL version for the host and check the rendered pixels during movement, corrections and confirmation.
+At boot, Prompty expands the pack into PSRAM. The display task follows the panel's refresh signal on GPIO 13. Typing uses 96 samples over 1.6 seconds and gestures use 24 over 800 ms. Intentional pauses reuse the last image. The decoder updates the canvas and sends changed regions through the same two DMA buffers as LVGL.
+
+For display profiling, build with `idf.py -DPROMPTY_DISPLAY_PROFILE=ON build`. The USB monitor reports five-second totals. Compare `ticks` with `skipped` panel pulses and `timeouts` with no signal. `over_budget` counts updates taking more than 16.67 ms through DMA completion. `sprite_redraws` includes both direct and LVGL updates. The LVGL refresh counters exclude direct transfers. Rebuild with `-DPROMPTY_DISPLAY_PROFILE=OFF` to disable the counters.
+
+To check panel transfers and the transcript on a virtual 466 × 466 RGB565 display, run these commands inside `firmware` after the first firmware build. They compare partial updates with full redraws and check the transcript during movement, corrections and confirmation.
 
 ```sh
 lvgl=managed_components/lvgl__lvgl
 cmake -S "$lvgl" -B build/lvgl-test -DLV_BUILD_CONF_PATH="$PWD/tests/lv_conf.h" \
   -DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_BUILD_EXAMPLES=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
 cmake --build build/lvgl-test --target lvgl --parallel 6
-cc -std=c11 -Wall -Wextra -Werror -Imain -isystem "$lvgl" -DLV_KCONFIG_IGNORE \
-  -DLV_CONF_PATH="\"$PWD/tests/lv_conf.h\"" tests/transcript_test.c main/transcript.c \
-  build/lvgl-test/lib/liblvgl.a -lm -o build/transcript_test
-build/transcript_test
+for name in transcript panel menu_art; do
+  cc -std=c11 -Wall -Wextra -Werror -Imain -I"$IDF_PATH/components/json/cJSON" -isystem "$lvgl" -DLV_KCONFIG_IGNORE \
+    -DLV_CONF_PATH="\"$PWD/tests/lv_conf.h\"" "tests/${name}_test.c" "main/${name}.c" \
+    build/lvgl-test/lib/liblvgl.a -lm -o "build/${name}_test" && "build/${name}_test" || exit 1
+done
 ```
 
 ## Recover a USB installation
@@ -77,8 +84,9 @@ Look for `Display ready. Touch ready.` and `Bluetooth advertising`. Exit the mon
 
 Follow the [Mac pairing instructions](https://l8ley.github.io/prompty/guide.html#pairing). The board accepts one owner. On the first connection, macOS asks for the six digits on the display. Prompty asks you to compare a second code before sharing conversations. Subsequent connections use the saved Bluetooth bond and a fresh signed challenge. When monitoring a development build, look for `Authenticated Bluetooth link` and `Bluetooth session ready`.
 
-- Hold a finger on the home screen to switch between Pip and Tuck. A local choice before pairing lasts until reboot or a host snapshot.
-- Swipe up for sessions. Swipe vertically to page through groups of three. Swipe down on the first page to leave. Swipe sideways on the home screen to change sessions. Tap for details. An amber point indicates another session needs attention.
+- Tap the companion to say hello. Hold a finger on the home screen to switch between Pip and Tuck. A local choice before pairing lasts until reboot or a host snapshot.
+- Swipe down from the top edge to see Bluetooth and battery status, adjust brightness or choose a companion. Swipe up to dismiss. Sleep keeps the display dark until you tap to wake it. The board saves brightness on release and restores it at startup.
+- Swipe up and tap a session to select it. Swipe vertically to page through groups of three. Swipe down on the first page or tap the bottom chevron to leave. An amber point indicates another session needs attention.
 - Hold BOOT to speak after the target appears. Release to submit. Tap while holding to discard. Leave BOOT released during reset. Approvals stay on the computer.
 - Tap to wake a dim or dark screen. The display dims after 20 seconds on battery or two minutes on USB and goes dark after 35 seconds or five minutes respectively. The processor stays awake for updates. The battery icon uses the AXP2101 gauge. Prompty leaves charger settings untouched.
 

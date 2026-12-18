@@ -97,4 +97,11 @@ ctx.scale(face.width / 466, face.height / 466)
 picker.forEach((button, index) => button.onclick = () => choose(index))
 choose(0, states.indexOf('Working'))
 $('#simulator figcaption').hidden = false
+if ('IntersectionObserver' in window) {
+  faceInViewport = false
+  new IntersectionObserver(([entry]) => {
+    faceInViewport = entry.isIntersecting
+    motion()
+  }).observe(face)
+}
 motion()

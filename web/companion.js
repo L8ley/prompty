@@ -281,10 +281,10 @@ function tuck(c,a,blink,t,level,m){
  })
  laptop(c,m,scarf)
 }
-function label(c,text,y,size,color='#f7f8fa',weight=500){
+function label(c,text,y,size,color='#f7f8fa',weight=500,x=233){
  c.font=weight+' '+size+'px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif'
  c.fillStyle=color
- c.fillText(text,233,y)
+ c.fillText(text,x,y)
 }
 function tipAngle(a,level){
  const [gx,,,tilt,,,swing]=a
@@ -341,19 +341,19 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
  const {accent,draw:drawCompanion}=companions[who]
  const waiting=state===4,down=state===7,sleep=state===8
  const hasTallEars=drawCompanion===tuck
- const detail=view==='detail'
- if(session&&!session.live&&(view==='list'||detail)){
-  drawSamplePanel(c,session,view,accent)
-  c.restore();return
+ if(session&&!session.live){
+  if(view==='blank'){c.restore();return}
+  const offset=drawSampleMenu(c,session,accent)
+  if(Math.abs(offset)===face.height){c.restore();return}
+  c.translate(0,offset)
  }
  c.save()
- c.translate(233,detail?148:218)
- if(detail)c.scale(.53,.53)
+ c.translate(233,218)
  const breath=sin(t*1.86),drift=(sleep?.16:down?.4:1)*(1-m.work)
  const height=a[4]+breath*drift*3
  if(m.ponder>.01)thought(c,m,accent)
  c.translate((hasTallEars?-22:-41)*m.ponder,0)
- if(!sleep&&!detail&&state!==1){
+ if(!sleep&&state!==1){
   const radius=63+height*.6
   oval(c,hasTallEars?-13:0,120,radius,6,'#111519')
   oval(c,hasTallEars?-13:0,120,radius*.72,3,'#202428')
@@ -373,11 +373,7 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
  }
  if(sleep||!session){c.restore();return}
  if(!session.live)drawSampleStatus(c,session,down)
- if(detail){
-  label(c,session.project+'  /  '+session.agent,243,20,'#b4bdc5')
-  label(c,session.name,279,29,'#fff',580)
-  label(c,session.caption,328,25,accent)
- }else if(state===1){
+ if(state===1){
   for(let i=-12;i<=12;i++){
    const amp=2+level*(15+11*cos(i*2+t*13))*(1-Math.abs(i)/14)
    path(c,'M'+(233+i*8)+' '+(366-amp)+'v'+amp*2,null,accent,4)
@@ -391,11 +387,12 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
   }
  }else{
   const color=state===6?'#ff9e8a':waiting?'#ffd092':down?'#bac1c7':state===0?'#f5f6f6':accent
-  if(waiting||state===6){
+  const question=waiting&&!session.approval&&session.agent==='Codex'
+  if(question||state===6){
    const y=(hasTallEars?101:127)+sin(t*2)*3
    c.save()
    if(!hasTallEars)c.translate(-113,0)
-   label(c,waiting?'?':'!',y,29,color,600)
+   label(c,question?'?':'!',y,29,color,600)
    c.restore()
   }
   if(session.live){
@@ -405,15 +402,29 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
  }
  c.restore()
 }
-let who=0, state=0, current=0,view='home',frameId
-let paused=matchMedia('(prefers-reduced-motion: reduce)').matches, clock=0, last=0, switched=0
+let who=0, state=0, current=0,view='home',frameId,last
+let paused=matchMedia('(prefers-reduced-motion: reduce)').matches, faceInViewport=true, clock=0, switched=0
 let pose=poses[0].slice(),nextBlink=2.7,glanceAt=1,voice=0,opacity=1
 let movement=settled(state,0),lastGlance=-2,ear=1,phase=0
+let tappedAt=-1
+function reactToTap(clientX){
+ if(paused)return
+ tappedAt=clock
+ if(state!==0)return
+ const bounds=face.getBoundingClientRect()
+ ear=clientX===undefined?-ear:clientX<bounds.left+bounds.width/2?-1:1
+ const pipBlink=who===0
+ if(pipBlink)nextBlink=clock+.09
+ else nextBlink=Math.max(nextBlink,clock+gestureSeconds)
+ lastGlance=clock+(pipBlink?.18:0)
+ glanceAt=lastGlance+glanceDelay(state)
+}
 function browserPose(i){
  return i===0&&sessions[current]?.content?contentPose:poses[i]
 }
 function change(i,panel='home'){
  if(i!==state){
+  tappedAt=-1
   switched=clock
   lastGlance=clock+(i===0?focusSeconds/companions[who].tempo:0)
   glanceAt=clock+glanceDelay(i)
@@ -434,7 +445,13 @@ function render(){
   volume=paused?.52:voice
   if(paused&&!sessions[current].live)volume=sampleAmplitude()
  }
- draw(ctx,who,state,view,sessions[current],pose,paused?1.45:phase,blink,volume,opacity,movement)
+ const age=clock-tappedAt
+ let frame=pose
+ if(!paused&&age<.4){
+  frame=pose.slice()
+  frame[4]+=(state===0?12:6)*sin(27*age)*Math.exp(-9*age)
+ }
+ draw(ctx,who,state,view,sessions[current],frame,paused?1.45:phase,blink,volume,opacity,movement)
 }
 function glanceDelay(i){
  const {tempo}=companions[who]
@@ -482,7 +499,7 @@ function animate(dt){
  opacity+=((state===8?.38:state===7?.54:1)-opacity)*(1-Math.exp(-dt*5))
 }
 function tick(now){
- const dt=Math.min(.05,(now-last)*.001)
+ const dt=last===undefined?0:Math.min(.05,(now-last)*.001)
  last=now;clock+=dt
  phase+=dt*companions[who].tempo*(state===8?.15:state===7?.45:1)
  const amplitude=sampleAmplitude()
@@ -493,7 +510,8 @@ function tick(now){
 }
 function motion(){
  cancelAnimationFrame(frameId)
- if(!paused&&!$('#simulator').hidden&&!document.hidden)frameId=requestAnimationFrame(tick)
+ last=undefined
+ if(!paused&&faceInViewport&&!$('#simulator').hidden&&!document.hidden)frameId=requestAnimationFrame(tick)
 }
 $('#pause').onclick=()=>{paused=!paused;change(state,view);motion()}
 document.addEventListener('visibilitychange',motion)

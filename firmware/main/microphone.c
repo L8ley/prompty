@@ -124,12 +124,10 @@ void start_microphone(void) {
         .pin_bit_mask = 1ULL << TALK_KEY, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&button));
-    bool ready = init_receiver();
-    xSemaphoreTake(model_lock, portMAX_DELAY);
-    model.mic_ready = ready;
-    model.version++;
-    xSemaphoreGive(model_lock);
-    if (!ready) {
+    if (!init_receiver()) {
+        xSemaphoreTake(model_lock, portMAX_DELAY);
+        notice("Microphone unavailable.");
+        xSemaphoreGive(model_lock);
         ESP_LOGE("prompty", "ES7210 input unavailable");
         return;
     }

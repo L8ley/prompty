@@ -6,25 +6,38 @@
 enum Pose { IDLE, LISTENING, THINKING, WORKING, WAITING, COMPLETED, ERROR, OFFLINE, SLEEP };
 
 // The sprite banks follow the packing order in artwork.mjs.
-enum { WIDTH = 400, HEIGHT = 292, POSES = SLEEP + 1, LEVELS = 8, STEPS = 10,
-       BLINK_POSES = 6, VOICE_START = POSES + 2 * BLINK_POSES, GESTURE_START = VOICE_START + LEVELS,
-       THOUGHT_START = GESTURE_START + 4 * STEPS, THOUGHT_FRAMES = 8, THOUGHT_FRAME_MS = 100,
-       THOUGHT_CYCLE_MS = 1280, TYPING_START = THOUGHT_START + THOUGHT_FRAMES,
-       TYPING_FRAMES = 32, TYPING_FRAME_MS = 50,
-       TYPING_CYCLE_MS = TYPING_FRAMES * TYPING_FRAME_MS, SPRITES = TYPING_START + TYPING_FRAMES };
+enum { WIDTH = 400, HEIGHT = 292, POSES = SLEEP + 1, LEVELS = 8,
+       BLINK_POSES = 6, BLINK_STEPS = 4, BLINK_MS = 180,
+       VOICE_START = POSES + BLINK_STEPS * BLINK_POSES, GESTURE_START = VOICE_START + LEVELS,
+       GLANCE_MS = 4300, FOCUS_MS = 480, GESTURE_FPS = 30, GESTURE_MS = 800, STEPS = GESTURE_MS * GESTURE_FPS / 1000,
+       THOUGHT_START = GESTURE_START + 4 * STEPS, THOUGHT_CYCLE_MS = 1280,
+       TYPING_START = THOUGHT_START + STEPS,
+       PANEL_HZ = 60, TYPING_FPS = PANEL_HZ, TYPING_CYCLE_MS = 1600, TYPING_FRAMES = TYPING_CYCLE_MS * TYPING_FPS / 1000,
+       TYPING_PAUSE_MS = 3 * TYPING_CYCLE_MS / 8, SPRITES = TYPING_START + TYPING_FRAMES };
+
+static const enum Pose blink_poses[BLINK_POSES] = { IDLE, THINKING, WORKING, WAITING, ERROR, OFFLINE };
+
+static inline int blink_phase(int64_t age_ms) {
+    enum { CLOSE_MS = 50, OPEN_MS = 110 };
+    if (age_ms < 0 || age_ms >= BLINK_MS) return 0;
+    if (age_ms < CLOSE_MS) return 1 + age_ms * (BLINK_STEPS - 1) / CLOSE_MS;
+    if (age_ms < OPEN_MS) return BLINK_STEPS;
+    return BLINK_STEPS - 1 - (age_ms - OPEN_MS) * (BLINK_STEPS - 1) / (BLINK_MS - OPEN_MS);
+}
 
 // The blink sprites have both paws up and three characters typed.
 static inline int64_t typing_pause_ms(int64_t due_ms) {
-    return due_ms - due_ms % TYPING_CYCLE_MS + 3 * TYPING_CYCLE_MS / 8;
+    return due_ms - due_ms % TYPING_CYCLE_MS + TYPING_PAUSE_MS;
 }
 
 static inline int sprite_index(enum Pose pose, int64_t elapsed_ms, int level, int blink) {
-    enum { GLANCE_MS = 4300, WAVE_MS = 7400, STEP_MS = 80, FOCUS_MS = 480 };
-    static const uint8_t blink_bank[POSES] = {
-        [IDLE] = 0, [THINKING] = 1, [WORKING] = 2, [WAITING] = 3, [ERROR] = 4, [OFFLINE] = 5,
-    };
-    int still = blink ? POSES + 2 * blink_bank[pose] + blink - 1 : pose;
-    int gesture = 0;
+    enum { WAVE_MS = 7400 };
+    int still = pose;
+    if (blink) {
+        for (int i = 0; i < BLINK_POSES; i++)
+            if (blink_poses[i] == pose) still = POSES + BLINK_STEPS * i + blink - 1;
+    }
+    int gesture;
     int64_t age = elapsed_ms;
     switch (pose) {
         case LISTENING: {
@@ -33,28 +46,34 @@ static inline int sprite_index(enum Pose pose, int64_t elapsed_ms, int level, in
         }
         case WORKING:
             if (blink) return still;
-            return TYPING_START + elapsed_ms / TYPING_FRAME_MS % TYPING_FRAMES;
+            return TYPING_START + elapsed_ms % TYPING_CYCLE_MS * TYPING_FPS / 1000;
         case IDLE:
             gesture = elapsed_ms / GLANCE_MS % 2;
             age = elapsed_ms % GLANCE_MS - FOCUS_MS;
             break;
-        case THINKING: {
-            int step = elapsed_ms % THOUGHT_CYCLE_MS / THOUGHT_FRAME_MS;
-            return step < THOUGHT_FRAMES ? THOUGHT_START + step : still;
-        }
+        case THINKING:
+            gesture = 4;
+            age %= THOUGHT_CYCLE_MS;
+            break;
         case WAITING:
             gesture = 2;
             age %= WAVE_MS;
             break;
         case COMPLETED:
             gesture = 3;
-            still = pose;
             break;
-        case SLEEP:
-            return pose;
         default:
             return still;
     }
-    if (age < 0 || age >= STEPS * STEP_MS) return still;
-    return GESTURE_START + gesture * STEPS + age / STEP_MS;
+    if (age < 0 || age >= GESTURE_MS) return still;
+    return GESTURE_START + gesture * STEPS + age * GESTURE_FPS / 1000;
+}
+
+static inline int idle_after_tap(int64_t age_ms, bool right, bool tuck, int blink) {
+    if (!tuck) {
+        if (age_ms < BLINK_MS) return sprite_index(IDLE, 0, 0, blink_phase(age_ms));
+        age_ms -= BLINK_MS;
+    }
+    // Rejoin the idle cycle at the glance toward the finger.
+    return sprite_index(IDLE, age_ms + FOCUS_MS + (right ? GLANCE_MS : 0), 0, blink);
 }

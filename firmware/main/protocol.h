@@ -12,7 +12,7 @@ enum { RATE = 24000, FRAME_MS = 20, SAMPLES = RATE * FRAME_MS / 1000,
 
 typedef struct {
     char id[HANDLE_SIZE], revision[HANDLE_SIZE];
-    char name[73], project[49], agent[21], detail[161];
+    char name[73], project[49], agent[21];
     enum Pose pose;
     bool approval, can_talk;
 } Session;
@@ -48,8 +48,7 @@ static inline bool decode_session(cJSON *row, Session *s) {
         !copy_field(row, "voiceRevision", s->revision, sizeof s->revision) || !valid_handle(s->revision) ||
         !copy_field(row, "name", s->name, sizeof s->name) ||
         !copy_field(row, "project", s->project, sizeof s->project) ||
-        !copy_field(row, "agent", s->agent, sizeof s->agent) ||
-        !copy_field(row, "detail", s->detail, sizeof s->detail)) return false;
+        !copy_field(row, "agent", s->agent, sizeof s->agent)) return false;
     s->approval = !strcmp(state, "approval");
     if (s->approval || !strcmp(state, "waiting")) s->pose = WAITING;
     else if (!strcmp(state, "idle")) s->pose = IDLE;

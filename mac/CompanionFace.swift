@@ -54,6 +54,7 @@ struct CompanionPicker: View {
 }
 
 struct CompanionFace: View {
+    private static let previewFPS = 20.0
     @ObservedObject var host: HostClient
     let preview: Bool
     let diameter: CGFloat
@@ -61,6 +62,7 @@ struct CompanionFace: View {
     let motion: SetupMotion?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var started = Date()
+    @State private var isWindowVisible = false
 
     private var pose: Pose {
         preview ? IDLE : host.selection?.activity.pose ?? (host.snapshot == nil ? OFFLINE : IDLE)
@@ -84,12 +86,14 @@ struct CompanionFace: View {
         ZStack {
             casing
             VStack(spacing: 4) {
-                TimelineView(.animation(minimumInterval: Double(TYPING_FRAME_MS) / 1000, paused: reduceMotion || pose == OFFLINE)) { tick in
-                    let ms = reduceMotion ? 0 : Int64(max(0, tick.date.timeIntervalSince(started)) * 1000)
-                    let greeting = reduceMotion ? nil : motion?.frame(at: tick.date)
-                    let sprite = greeting ?? Int(sprite_index(pose, ms, 0, 0))
-                    let frame = sprite + (host.snapshot?.companion == .tuck ? Int(SPRITES) : 0)
-                    Artwork(name: "pose-\(frame)")
+                Group {
+                    if isWindowVisible && !reduceMotion && pose != OFFLINE {
+                        TimelineView(.animation(minimumInterval: 1 / Self.previewFPS)) { tick in
+                            artwork(at: tick.date)
+                        }
+                    } else {
+                        artwork(at: Date())
+                    }
                 }
                 .frame(width: glass * 0.82, height: glass * 0.82 * CGFloat(HEIGHT) / CGFloat(WIDTH))
                 .onChange(of: pose) { started = Date() }
@@ -122,8 +126,17 @@ struct CompanionFace: View {
             .offset(y: -diameter * 0.005)
         }
         .frame(width: diameter, height: diameter)
+        .background { WindowVisibility(isVisible: $isWindowVisible) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(caption)
+    }
+
+    private func artwork(at date: Date) -> Artwork {
+        let ms = reduceMotion ? 0 : Int64(max(0, date.timeIntervalSince(started)) * 1000)
+        let greeting = reduceMotion ? nil : motion?.frame(at: date)
+        let sprite = greeting ?? Int(sprite_index(pose, ms, 0, 0))
+        let frame = sprite + (host.snapshot?.companion == .tuck ? Int(SPRITES) : 0)
+        return Artwork(name: "pose-\(frame)")
     }
 
     private var casing: some View {
@@ -147,5 +160,41 @@ struct CompanionFace: View {
         .compositingGroup()
         .shadow(color: .black.opacity(0.23), radius: 2, y: 2)
         .shadow(color: .black.opacity(0.18), radius: diameter * 0.045, x: diameter * 0.02, y: diameter * 0.05)
+    }
+}
+
+private struct WindowVisibility: NSViewRepresentable {
+    @Binding var isVisible: Bool
+
+    func makeNSView(context: Context) -> Observer { Observer() }
+
+    func updateNSView(_ observer: Observer, context: Context) {
+        observer.onChange = { visible in
+            if isVisible != visible { isVisible = visible }
+        }
+    }
+
+    final class Observer: NSView {
+        var onChange: ((Bool) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+            if let window {
+                center.addObserver(self, selector: #selector(updateVisibility),
+                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            }
+            updateVisibility(nil)
+        }
+
+        @objc private func updateVisibility(_: Notification?) {
+            // AppKit can attach this view during SwiftUI's layout pass.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let isVisible = window.map { $0.isVisible && $0.occlusionState.contains(.visible) } ?? false
+                onChange?(isVisible)
+            }
+        }
     }
 }

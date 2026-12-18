@@ -35,7 +35,7 @@ const samplePrompt='Run the full test suite and show me which tests failed.'
 const fixMs=3200,testingMs=2400,celebrationMs=1600
 const transcribeMs=850,sendingMs=900,receiptMs=3500
 const story={
- fix:['Fixing','sign-in.', 'Codex is fixing a bug in Beacon. Hold to steer it now or wait for a raised hand.'],
+ fix:['Fixing','sign-in.', 'Codex is fixing a bug in Beacon. Hold to steer it now or wait for the fix.'],
  question:['Run the','tests?', 'Codex has a fix. Hold the button below to answer, then release to send your reply.'],
  listen:['','Listening…',''],
  transcribe:['','Transcribing…','Your Mac turns speech into text locally. Only the final text goes to Codex.'],
@@ -58,6 +58,7 @@ function showStory(){
  heading.replaceChildren(line)
 }
 function replay(){
+ clearGesture()
  clearTimeout(demoTask.progress)
  demoTask.step='fix'
  demoTask.state=working
@@ -65,12 +66,13 @@ function replay(){
  change(working)
  demoTask.progress=setTimeout(()=>{
   demoTask.step='question'
-  demoTask.state=waiting
-  if(inDemo()&&!recording)change(waiting,view)
+  demoTask.state=idle
+  if(inDemo()&&!recording)change(idle,view)
  },fixMs)
 }
 function setMode(demo){
  clearGesture()
+ slide=null
  if(demo)playgroundIndex=current
  sessions=demo?[demoTask]:playground
  current=demo?0:playgroundIndex
@@ -94,17 +96,27 @@ const portraits=document.querySelectorAll('.picker button')
 const screenButtons=document.querySelectorAll('[data-panel]')
 const screenNames=new Set(Array.from(screenButtons,button=>button.dataset.panel))
 const sceneNames=states.map(name=>name.toLowerCase())
-portraits.forEach((button,i)=>button.onclick=()=>choose(i))
+portraits.forEach((button,i)=>{
+ button.onclick=()=>choose(i)
+ button.querySelector('img').onload=()=>{if(view==='settings')render()}
+})
 // Keep Space available for dictation after a pointer click. Keyboard focus stays on the control.
 $('main').addEventListener('click',event=>{
  if(event.detail)event.target.closest('button')?.blur()
 })
 const talk=$('#talk'),side=$('#side'),input=$('#audio')
-const rowTop=108,rowHeight=84
-const sampleWordMs=310,recordingLimitMs=120_000,holdMs=700,holdSlop=20,swipe=44
+const sampleWordMs=310,recordingLimitMs=120_000,holdMs=700,holdSlop=20
 const meterRefreshMs=100
 const previewWidth=242,fadeWidth=36,slideSeconds=.18,maxSlide=96
-let recording,gestureStart,previewAt=0
+const topEdge=face.height*.21,swipe=face.height*.14
+const openMs=260,closeMs=230,cancelMs=200
+const rowTop=125,rowHeight=89
+const slider={x:70,y:148,width:326,height:65}
+const sliderLead=Math.floor(slider.width*.18),sliderSpan=slider.width-sliderLead
+const minBrightness=10,maxBrightness=100,defaultBrightness=55,brightnessStep=5,battery=78
+const choices=[slider.x,238].map(x=>({x,y:231,width:158,height:66}))
+const sleepButton={x:116,y:315,width:234,height:47}
+let recording,gestureStart,slide,previewAt=0,brightness=defaultBrightness
 
 function drawSampleStatus(c,session,down){
  drawConnection(c,down)
@@ -112,33 +124,80 @@ function drawSampleStatus(c,session,down){
   oval(c,439,233,5,5,'#ffbf69')
  }
 }
-function detailText(session){
- if(session.approval)return 'Allow file changes?'
- if(session===demoTask&&session.step==='fix')return 'Fixing sign-in'
- if(session===demoTask&&session.step==='done')return 'All tests passed'
- if(session.state===waiting)return 'Run the full test suite?'
- if(session.state===working)return session.agent==='Codex'?'Running tests':'Updating the search index'
- return states[session.state]
+function drawSessionList(c,session,accent){
+ label(c,'Sessions',105,28,'#f4f7f7',560)
+ c.textAlign='left'
+ sessions.forEach((item,i)=>{
+  const y=rowTop+rowHeight*(i+.5),on=session===item
+  const color=item.state===waiting?'#ffbf69':item.state===failed?'#ff7256':'#657078'
+  oval(c,75,y,5,5,color)
+  label(c,item.name,y-5,24,on?accent:'#f4f7f7',560,94)
+  label(c,item.project+' · '+item.agent,y+24,19.5,'#9faeb5',400,94)
+  if(on)path(c,'M371 '+(y+1)+'l5 5 11-11',null,accent,2.6)
+ })
+ path(c,'M221 411l12 12 12-12',null,'#95a5ad',3)
 }
-function drawSamplePanel(c,session,panel,accent){
- drawConnection(c,false)
- if(panel==='list'){
-  label(c,'Sessions',92,28)
-  sessions.forEach((item,i)=>{
-   const y=rowTop+rowHeight*(i+.5),on=session===item
-   const color=item.state===waiting?'#ffbf69':item.state===failed?'#ff7256':'#a9b4bc'
-   oval(c,82,y,5,5,on?accent:color)
-   label(c,item.name,y-8,22,on?accent:'#fff',550)
-   label(c,item.project+'  /  '+item.agent,y+23,18,'#a9b4bc')
-  })
-  path(c,'M223 395l10 10 10-10',null,'#9eaab3',3)
-  return
- }
- label(c,session.name,110,26,'#fff',580)
- label(c,session.project+'  /  '+session.agent,144,20,'#b4bdc5')
- label(c,detailText(session),188,23,session.approval?'#ffca8a':'#fff')
- const hint=session.approval?'Review on computer':session.agent==='Codex'?'Hold BOOT to reply':'View only'
- label(c,hint,372,21,accent)
+function drawSettings(c,accent){
+ path(c,'M221 53l12-12 12 12',null,'#95a5ad',3)
+ const down=state===offline,ink='#c8d5d9'
+ const iconX=down?91:123
+ c.save();c.translate(iconX,115)
+ path(c,'M-8-7L7 7L0 13V-13L7-7L-8 7',null,down?'#faac88':accent,2.4)
+ if(down)path(c,'M-14-10L12 13',null,'#faac88',3)
+ c.restore()
+ c.textAlign='left'
+ label(c,down?'Disconnected':'Connected',123,22,ink,400,iconX+22)
+ const gauge=new Path2D()
+ gauge.roundRect(268,106,34,18,4)
+ paint(c,gauge,null,ink,1.2)
+ c.save();c.clip(gauge)
+ c.fillRect(268,106,34*battery/100,18)
+ c.restore()
+ label(c,battery+'%',123,22,ink,400,313)
+
+ const bar=new Path2D()
+ bar.roundRect(slider.x,slider.y,slider.width,slider.height,slider.height/2)
+ paint(c,bar,'#161f23')
+ c.save();c.clip(bar)
+ c.fillStyle=accent
+ c.fillRect(slider.x,slider.y,sliderLead+sliderSpan*brightness/maxBrightness,slider.height)
+ c.translate(slider.x+37,slider.y+slider.height/2)
+ oval(c,0,0,6.8,6.8,null,0,'#0b1517',2.4)
+ path(c,'M0-15v2.8M0 15v-2.8M-15 0h2.8M15 0h-2.8M-11-11l1.8 1.8M11 11l-1.8-1.8M-11 11l1.8-1.8M11-11l-1.8 1.8',null,'#0b1517',2.4)
+ c.restore()
+
+ choices.forEach(({x,y,width,height},i)=>{
+  const selected=who===i,button=new Path2D()
+  button.roundRect(x,y,width,height,height/2)
+  paint(c,button,selected?'#142324':'#151b20',selected?accent:null,2)
+  const image=portraits[i].querySelector('img')
+  const start=x+(i===0?40:31)
+  if(image.naturalWidth)c.drawImage(image,start,y+14,38,38)
+  label(c,companions[i].name,y+41,24,'#f4f7f7',400,start+46)
+ })
+ c.translate(185,sleepButton.y+11)
+ path(c,glyphs[sleeping],null,'#d4dadd',2)
+ label(c,'Sleep',20,24,'#d4dadd',400,32)
+}
+function panelOffset(panel){
+ return panel==='settings'?face.height:panel==='list'?-face.height:0
+}
+function menuOffset(){
+ if(gestureStart?.axis==='vertical')return gestureStart.offset
+ const target=panelOffset(view)
+ if(paused||slide?.target!==target)return target
+ const remaining=Math.max(0,1-(performance.now()-slide.start)/slide.durationMs)
+ return slide.from+Math.trunc((target-slide.from)*(1-remaining**2))
+}
+function drawSampleMenu(c,session,accent){
+ const offset=Math.round(menuOffset())
+ if(!offset)return 0
+ c.save()
+ c.translate(0,offset-Math.sign(offset)*face.height)
+ if(offset>0)drawSettings(c,accent)
+ else drawSessionList(c,session,accent)
+ c.restore()
+ return offset
 }
 function drawSampleCaption(c,session,panel,down,color){
  const operation={transcribe:'Transcribing',send:'Sending',sent:'Sent'}[panel]
@@ -179,18 +238,18 @@ function drawTranscript(c,text,final){
 
 function show(message){$('#notice').textContent=message}
 function visibleScreen(session){
- if(view!=='detail')return view
+ if(view!=='home')return view
  if(session.approval)return 'approval'
- if(session===searchTask)return 'readonly'
- return state===waiting?'question':'detail'
+ if(session===searchTask&&state===working)return 'readonly'
+ return state===waiting&&session.agent==='Codex'?'question':'home'
 }
 
 // Keep a timed preview's entry point shareable after its animation finishes.
 function sceneLink(session,screen){
- if(session.approval)return view==='detail'?'approval':'approval/audio/'+view
+ if(session.approval)return panelOffset(view)?'approval/audio/'+view:'approval'
  if(screen==='question'&&session===audioTask)return 'question'
- if(screen==='readonly'&&state===working)return 'readonly'
- if(view==='detail'||view==='list')return sceneNames[state]+'/'+session.id+'/'+view
+ if(screen==='readonly')return 'readonly'
+ if(panelOffset(view))return sceneNames[state]+'/'+session.id+'/'+view
  const scene=session.preview||sceneNames[state]
  return session===voiceTask?scene:scene+'/'+session.id
 }
@@ -222,54 +281,62 @@ function restoreLink(){
  const selected=playground.findIndex(item=>item.id===id)
  playgroundIndex=selected<0?0:selected
  setMode(false)
- if(scene==='approval'&&(panel==='home'||panel==='list')){
+ if(scene==='approval'&&panelOffset(panel)){
   current=playground.indexOf(audioTask)
   expression(waiting,panel,true)
  }else if(screenNames.has(scene))previewScreen(scene)
  else{
   const pose=sceneNames.indexOf(scene)
-  const canBrowse=pose!==sleeping&&pose!==offline
-  expression(pose<0?idle:pose,canBrowse&&(panel==='detail'||panel==='list')?panel:'home')
+  const canBrowse=pose!==sleeping&&(panel==='settings'||panel==='list'&&pose!==offline)
+  expression(pose<0?idle:pose,canBrowse?panel:'home')
  }
 }
 function instructions(){
- if(inDemo())return view==='detail'?'Tap the display to go back.':''
- if(view==='list')return 'Tap a session or use the arrow keys. Swipe down to go back.'
- if(state===sleeping)return 'Tap the display to wake it.'
+ if(view==='blank'||state===sleeping)return 'Tap the display to wake it.'
+ if(view==='settings')return 'Use Left and Right for brightness, 1 or 2 for Pip or Tuck, and S to sleep. Swipe up to go back.'
+ if(inDemo())return ''
+ if(view==='list')return 'Tap a session or press 1, 2 or 3. Swipe down to go back.'
  if(state===offline)return 'Choose another expression to reconnect.'
  if(sessions[current].approval)return 'Review this request on your Mac. Voice cannot grant permission.'
  if(sessions[current].agent!=='Codex')return 'This Claude session is view only. Switch to Codex to try voice.'
- if(view==='detail')return state===waiting?'Hold to reply or tap the display to go back.':'Tap the display to go back.'
- if(state===waiting)return 'Tap the display to read the question or hold BOOT to reply.'
+ if(state===waiting)return 'Answer the question in Codex on your Mac. A voice message leaves it open.'
  if(state===working)return 'Hold BOOT to steer Codex. If work finishes, your reply starts a follow-up in the same conversation.'
  if(state===completed)return 'The sample task is complete. Hold BOOT to follow up.'
  if(state===listening)return 'Listening preview. Hold to try a sample reply.'
- return 'Tap for details. Hold to switch companions. Swipe to change sessions.'
+ return 'Tap to say hello. Hold to switch companions. Swipe up for sessions or down from the top for settings.'
+}
+function describeDisplay(){
+ const session=sessions[current]
+ let panel=visibleScreen(session)
+ if(view==='list')panel='Sessions, '+sessions.map(item=>item.name).join(', ')
+ if(view==='settings')panel='Quick settings, Bluetooth '+(state===offline?'disconnected':'connected')+', battery '+battery+'%, brightness '+brightness+'%'
+ if(view==='blank')panel='Display asleep'
+ face.setAttribute('aria-label',[companions[who].name,session.name,session.agent,states[state],panel,session.transcript].filter(Boolean).join(', '))
 }
 function ui(){
  const session=sessions[current]
  const isHolding=recording?.source!=null
  const finished=inDemo()&&demoTask.step==='done'&&!recording
- const locked=finished||session.agent!=='Codex'||session.approval||state===offline||state===sleeping||view==='list'
+ const menuOpen=panelOffset(view)!==0
+ const locked=finished||session.agent!=='Codex'||session.approval||state===offline||state===sleeping||menuOpen||view==='blank'
  if(inDemo())showStory()
  $('#build').hidden=!finished
  talk.hidden=$('#sample').hidden=finished
- side.classList.toggle('prompt',state===waiting&&!locked)
+ side.classList.toggle('prompt',inDemo()&&demoTask.step==='question'&&!locked)
  $('.device').classList.toggle('still',paused)
  portraits.forEach((button,i)=>button.setAttribute('aria-pressed',i===who))
  talk.disabled=side.disabled=locked||!!recording&&!isHolding
  $('#talk span').textContent=isHolding?'Release to send':recording?'Sending sample':locked?'Voice unavailable':'Hold to talk'
  for(const button of [talk,side])button.classList.toggle('held',isHolding)
- for(const item of document.querySelectorAll('[data-mode],.picker button,#audio,#replay,.states button,.screens button'))item.disabled=!!recording
- $('#switch').disabled=!!recording||state===offline||state===sleeping
- $('#switch').textContent=view==='list'?'Back to face':'Switch session'
+ for(const item of document.querySelectorAll('[data-mode],.picker button,#audio,#replay,.states button,.screens button'))item.disabled=!!recording||view==='blank'
+ $('#switch').disabled=!!recording||state===offline&&!menuOpen||state===sleeping||view==='blank'
+ $('#switch').textContent=menuOpen?'Back to face':'Switch session'
  document.querySelectorAll('.states button').forEach((item,i)=>item.setAttribute('aria-pressed',i===state))
  const screen=visibleScreen(session)
  for(const button of screenButtons)button.setAttribute('aria-pressed',button.dataset.panel===screen)
  updateLink(session,screen)
  $('#pause').setAttribute('aria-label',paused?'Play motion':'Pause motion')
- const panel=view==='list'?'Sessions, '+sessions.map(item=>item.name).join(', '):view==='detail'?detailText(session):view
- face.setAttribute('aria-label',[companions[who].name,session.name,session.agent,states[state],panel,session.transcript].filter(Boolean).join(', '))
+ describeDisplay()
  if(!recording)show(instructions())
  render()
 }
@@ -277,6 +344,7 @@ input.onchange=()=>{
  $('#sample').textContent=input.checked?'Mic level only. Your words are never sent.':'Sample reply only. Your mic stays off.'
 }
 function expression(i,panel='home',approval=false){
+ clearGesture()
  const session=sessions[current]
  clearTimeout(session.progress)
  session.state=i
@@ -291,28 +359,80 @@ states.forEach((s,i)=>{
  button.onclick=()=>expression(i)
  $('.states').append(button)
 })
-function select(i){
- current=(i+sessions.length)%sessions.length
- change(sessions[current].state)
+function navigate(panel,index=current){
+ const origin=panelOffset(view),target=panelOffset(panel)
+ const durationMs=origin===target?cancelMs:origin===0?openMs:closeMs
+ slide=paused?null:{from:Math.round(menuOffset()),target,start:performance.now(),durationMs}
+ clearGesture()
+ current=index
+ change(sessions[current].state,panel)
 }
 $('#switch').onclick=()=>{
- change(state,view==='list'?'home':'list')
+ navigate(panelOffset(view)?'home':'list')
  face.focus({preventScroll:true})
 }
-function tap(){
+function setBrightness(value){
+ const next=Math.max(minBrightness,Math.min(maxBrightness,Math.round(value)))
+ if(brightness===next)return
+ brightness=next
+ face.style.filter='brightness('+(1+(brightness-defaultBrightness)/maxBrightness)+')'
+ describeDisplay()
+ render()
+}
+function adjustSlider(x){
+ setBrightness((x-slider.x-sliderLead)*maxBrightness/sliderSpan)
+}
+function tapTarget(x,y){
+ if(!panelOffset(view))return 'face'
+ const inside=box=>x>=box.x&&x<box.x+box.width&&y>=box.y&&y<box.y+box.height
+ if(inside({x:144,y:view==='settings'?23:387,width:178,height:51}))return 'home'
+ if(view==='list'){
+  const row=Math.floor((y-rowTop)/rowHeight)
+  if(x>=54&&x<412&&sessions[row])return row
+  return
+ }
+ if(inside(slider))return 'brightness'
+ if(inside(sleepButton))return 'sleep'
+ const companion=choices.findIndex(inside)
+ if(companion>=0)return companion
+}
+function tap(target='home',clientX){
+ if(view==='blank'){change(state);return}
  if(state===sleeping){expression(idle);return}
- if(state!==offline)change(state,view==='home'?'detail':'home')
+ if(!panelOffset(view)){reactToTap(clientX);return}
+ if(target==='home'){navigate('home');return}
+ if(target==='sleep'){change(state,'blank');return}
+ if(view==='list')navigate('home',target)
+ else choose(target)
+}
+function destination(dy,startY){
+ if(state===sleeping||view==='blank')return view
+ if(view==='settings')return dy<0?'home':view
+ if(view==='list')return dy>0?'home':view
+ if(dy<0)return inDemo()||state===offline?view:'list'
+ return startY<topEdge?'settings':view
+}
+function swipeTo(dy,startY){
+ const triedSessions=dy<0&&inDemo()&&view==='home'
+ navigate(destination(dy,startY))
+ if(triedSessions)show('Try switching sessions in Playground.')
 }
 function clearGesture(){
  clearTimeout(gestureStart?.timer)
  gestureStart=null
 }
+function point(e){
+ const bounds=face.getBoundingClientRect()
+ const scale=face.width/bounds.width
+ return {x:(e.clientX-bounds.left)*scale,y:(e.clientY-bounds.top)*scale}
+}
 face.onpointerdown=e=>{
  if(recording?.source!=null){cancel();return}
- if(recording||!e.isPrimary||e.button!==0)return
+ if(recording||!e.isPrimary||e.button!==0||gestureStart)return
+ if(Math.round(menuOffset())!==panelOffset(view))return
  face.setPointerCapture(e.pointerId)
- const scale=face.width/face.getBoundingClientRect().width
- gestureStart={x:e.clientX,y:e.clientY,scale}
+ const {x,y}=point(e)
+ gestureStart={x,y,id:e.pointerId,target:tapTarget(x,y)}
  if(view==='home'&&state!==sleeping){
   gestureStart.timer=setTimeout(()=>{
    clearGesture()
@@ -320,42 +440,64 @@ face.onpointerdown=e=>{
   },holdMs)
  }
 }
-face.onpointermove=e=>{
- if(!gestureStart||!e.isPrimary)return
- const {x,y,scale,timer}=gestureStart
- if(Math.max(Math.abs(e.clientX-x),Math.abs(e.clientY-y))*scale>=holdSlop)clearTimeout(timer)
+function trackGesture(x,y){
+ const g=gestureStart,dx=x-g.x,dy=y-g.y
+ if(!g.axis){
+  if(Math.max(Math.abs(dx),Math.abs(dy))<holdSlop)return
+  g.axis=Math.abs(dx)>Math.abs(dy)?'horizontal':'vertical'
+  clearTimeout(g.timer)
+ }
+ if(g.axis==='horizontal'){
+  if(g.target==='brightness')adjustSlider(x)
+  return
+ }
+ const distance=Math.abs(dx)>Math.abs(dy)?0:dy
+ const origin=panelOffset(view),target=panelOffset(destination(distance,g.y))
+ g.offset=origin+Math.sign(target-origin)*Math.min(Math.abs(distance),Math.abs(target-origin))
+ if(paused)render()
+ return distance
 }
-face.onpointercancel=face.onlostpointercapture=clearGesture
+face.onpointermove=e=>{
+ if(gestureStart?.id!==e.pointerId)return
+ const {x,y}=point(e)
+ trackGesture(x,y)
+}
+face.onpointercancel=face.onlostpointercapture=e=>{
+ if(gestureStart?.id!==e.pointerId)return
+ if(gestureStart.axis==='vertical')navigate(view)
+ else clearGesture()
+}
 face.oncontextmenu=e=>e.preventDefault()
 face.onclick=e=>{if(!e.detail&&!recording)tap()}
 face.onpointerup=e=>{
- if(!gestureStart||!e.isPrimary)return
- const {x,y,scale}=gestureStart
- clearGesture()
- const dx=(e.clientX-x)*scale,dy=(e.clientY-y)*scale
- if(state===sleeping||state===offline||view==='detail'){tap();return}
- if(inDemo()&&(dy<=-swipe||Math.abs(dx)>=swipe)){
-  show('Try switching sessions in Playground.')
+ const g=gestureStart
+ if(g?.id!==e.pointerId)return
+ const {x,y}=point(e)
+ const distance=trackGesture(x,y)
+ if(g.axis==='vertical'){
+  if(Math.abs(distance)>swipe)swipeTo(distance,g.y)
+  else navigate(view)
   return
  }
- if(view==='list'){
-  const row=Math.floor(((e.clientY-face.getBoundingClientRect().top)*scale-rowTop)/rowHeight)
-  if(dy>=swipe||row>=sessions.length)change(state)
-  else if(dy>-swipe&&Math.abs(dx)<swipe&&row>=0)select(row)
- }else if(dy<=-swipe)change(state,'list')
- else if(Math.abs(dx)>=swipe)select(current+(dx<0?1:-1))
- else if(dy<swipe)tap()
+ clearGesture()
+ if(g.axis||g.target===undefined||g.target!==tapTarget(x,y))return
+ if(g.target==='brightness')adjustSlider(x)
+ else tap(g.target,e.clientX)
 }
 face.onkeydown=e=>{
- if(recording||e.repeat)return
- if(e.key==='Enter'){tap();return}
- if(state===sleeping||state===offline||!e.key.startsWith('Arrow'))return
- e.preventDefault()
- if(inDemo()){show('Try switching sessions in Playground.');return}
- if(e.key==='ArrowRight')select(current+1)
- if(e.key==='ArrowLeft')select(current-1)
- if(e.key==='ArrowUp')change(state,'list')
- if(e.key==='ArrowDown')change(state)
+ if(recording||gestureStart)return
+ const key=e.key
+ if(key.startsWith('Arrow'))e.preventDefault()
+ if(view==='settings'&&(key==='ArrowLeft'||key==='ArrowRight')){
+  setBrightness(brightness+(key==='ArrowRight'?brightnessStep:-brightnessStep))
+  return
+ }
+ if(e.repeat)return
+ if(key==='Enter'||key==='Escape'&&panelOffset(view)){tap();return}
+ const index=Number(key)-1
+ if(view==='list'&&sessions[index]||view==='settings'&&choices[index]){tap(index);return}
+ if(view==='settings'&&key.toLowerCase()==='s'){tap('sleep');return}
+ if(key==='ArrowUp'||key==='ArrowDown')swipeTo(key==='ArrowUp'?-1:1,0)
 }
 
 function sampleAmplitude(){
@@ -448,6 +590,12 @@ function playReply(panel){
   return
  }
  recording=null
+ if(target.state===waiting){
+  target.transcript=''
+  change(waiting)
+  show('Message sent. The question is still open in Codex.')
+  return
+ }
  target.state=working
  if(inDemo())demoTask.step='test'
  change(working,'sent')
@@ -503,12 +651,12 @@ function previewScreen(panel){
  clearGesture()
  if(panel==='readonly'){
   current=playground.indexOf(searchTask)
-  expression(working,'detail')
+  expression(working)
   return
  }
  if(panel==='question'||panel==='approval'){
   current=playground.indexOf(audioTask)
-  expression(waiting,'detail',panel==='approval')
+  expression(waiting,'home',panel==='approval')
   return
  }
  if(sessions[current].agent!=='Codex'||sessions[current].approval)current=playground.indexOf(voiceTask)

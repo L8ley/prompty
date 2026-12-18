@@ -7,7 +7,7 @@
 
 typedef struct {
     Snapshot snapshot;
-    bool paired, online, cancel, selecting, picking, mic_ready;
+    bool paired, online, cancel, selecting, picking;
     char code[7];
     unsigned version;
     enum Voice voice;
