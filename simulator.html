@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>prompty · Companion studies</title>
+<link rel="stylesheet" href="web/style.css">
+<header>
+ <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 22C2 12 10 9 20 9S38 12 38 22Q38 35 20 35T2 22M20 7Q19 0 29 1Q28 8 20 7"/><path stroke="var(--paper)" stroke-width="4" d="M14 19v5m12-5v5"/></svg>prompty</div>
+ <nav aria-label="Studies"><button data-tab="simulator" aria-pressed="true">Simulator</button><button data-tab="concepts" aria-pressed="false">Companions</button><button data-tab="screens" aria-pressed="false">Screens</button></nav>
+ <button class="playback" id="pause"></button>
+</header>
+<main>
+ <section id="simulator">
+  <div class="stage">
+   <div class="device">
+    <div class="power"></div><button aria-label="Hold side button to talk" id="side"></button>
+    <div class="rim"></div><div class="bezel"></div><div class="glass"></div>
+    <canvas width="466" height="466" id="face" role="button" tabindex="0" aria-label="Session details"></canvas>
+   </div>
+   <div class="hardware"><span>466 × 466 px</span><span>1.75″ AMOLED</span><span>Enclosure study</span></div>
+  </div>
+  <div class="controls">
+   <div class="row"><span class="kicker" id="index"></span><div class="switcher"><button class="round" id="prev" aria-label="Previous companion"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><button class="round" id="next" aria-label="Next companion"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button></div></div>
+   <h1 id="name"></h1><p id="description"></p>
+   <div class="row rule"><span class="kicker">Expression</span><button id="switch" aria-label="Switch session">Switch session &#8250;</button></div>
+   <div class="states" aria-label="Expressions"></div>
+   <button class="talk" id="talk"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg><span>Hold to talk</span><kbd>Space</kbd></button>
+   <details class="details">
+    <summary>Preferences<span>Sample transcript only</span></summary>
+    <label class="row">While working<select id="delivery"><option value="steer">Steer current turn</option><option value="queue">Queue for next turn</option></select></label>
+    <p id="storageNotice" hidden>This browser can only keep your preference until you close or reload the page.</p>
+    <label class="row">Voice level<select id="audio"><option>Simulated</option><option>Local mic</option></select></label>
+   </details>
+   <div id="notice" role="status"></div>
+   <button id="turnChange" hidden>Simulate a different turn starting</button>
+  </div>
+ </section>
+ <section id="concepts" class="gallery" hidden>
+  <h2>Choose a companion</h2>
+  <div class="cards"></div>
+ </section>
+ <section id="screens" class="gallery" hidden>
+  <h2>On the circle</h2><p>Each screen is drawn at 466 × 466 pixels. Pick one to inspect it in the simulator. All sessions and messages are fictional.</p>
+  <div class="cards"></div>
+ </section>
+</main>
+<footer><span>Offline prototype. No audio is saved or sent to an agent.</span><a href="direction.md">Read the proposal</a></footer>
+<script src="web/companion.js"></script>
+<script>
+'use strict'
+const glyphs=[
+ 'M2 12Q12 -1 22 12Q12 25 2 12M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+ 'M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4',
+ 'M6 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0m7 0a1 1 0 1 1-2 0a1 1 0 1 1 2 0m7 0a1 1 0 1 1-2 0a1 1 0 1 1 2 0',
+ 'M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3m0-14-3 3M8 16l-3 3',
+ 'M5 4h14q2 0 2 2v9q0 2-2 2h-6l-6 4v-4H5q-2 0-2-2V6q0-2 2-2M12 8v2m0 3v.2',
+ 'M3 12l6 6L21 6',
+ 'M12 8v5m0 3v.2M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20',
+ 'M3 3l18 18M2 8q1-1 3-2m5-1q7-1 12 3M5 12q2-2 5-2m5 0 4 2M8 16q4-3 8 0M12 20v.1',
+ 'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12'
+]
+const sessions=[
+ {project:'Beacon',name:'Voice capture',agent:'Codex',state:0},
+ {project:'Beacon',name:'Audio tests',agent:'Codex',state:4},
+ {project:'Orchard',name:'Search index',agent:'Claude Code',state:3}
+]
+const screens=[
+ ['At rest',0,'home','Only the selected conversation stays in view.'],
+ ['Switch sessions',0,'list','The top two conversations share a project.'],
+ ['Question',4,'question','A short question leaves room for a spoken reply.'],
+ ['Listening',1,'home','A coral light and live level replace the title.'],
+ ['Transcribing',2,'transcribe','Capture has stopped. The host decodes the audio.'],
+ ['Sending',2,'send','The sample reply stays tied to its target.'],
+ ['Working',3,'home','A glance follows each new step.'],
+ ['Approval',4,'approval','A request for permission stays on the computer.'],
+ ['Complete',5,'home','A hop, a smile and a quiet return to rest.'],
+ ['Error',6,'home','A tilted gaze calls attention to a failed turn.'],
+ ['Offline',7,'home','Session controls lock while the host reconnects.'],
+ ['Sleeping',8,'home','Closed eyes fade before the display goes dark.']
+]
+let busy=false,holding=false
+function sampleAmplitude(){
+ let amplitude=.47+.22*sin(clock*7)+.15*cos(clock*19)+.12*sin(clock*11)
+ if(holding&&input.selectedIndex){
+  amplitude=0
+  if(analyser){
+   analyser.getFloatTimeDomainData(samples)
+   let sum=0
+   for(const v of samples)sum+=v*v
+   amplitude=Math.min(1,Math.sqrt(sum/samples.length)*9)
+  }
+ }
+ return amplitude
+}
+let stream,analyser,audioContext,samples,recording=0,timer
+const talk=$('#talk'),side=$('#side'),input=$('#audio')
+const delivery=$('#delivery'),deliveryKey='prompty.whileWorking'
+try{
+ const saved=localStorage.getItem(deliveryKey)
+ if(saved==='steer'||saved==='queue')delivery.value=saved
+}catch(error){
+ if(error.name!=='SecurityError')throw error
+ $('#storageNotice').hidden=false
+}
+delivery.onchange=()=>{
+ try{
+  localStorage.setItem(deliveryKey,delivery.value)
+  $('#storageNotice').hidden=true
+ }catch(error){
+  if(!['SecurityError','QuotaExceededError'].includes(error.name))throw error
+  $('#storageNotice').hidden=false
+ }
+}
+function show(message){$('#notice').textContent=message}
+function instructions(){
+ if(view==='list')return 'Tap a conversation to select it. Swipe down to go back.'
+ if(sessions[current].agent!=='Codex'&&![7,8].includes(state))return 'This Claude session is read-only. Swipe to a Codex session to try voice.'
+ if(view==='approval')return 'Permissions stay on the computer. Tap to return.'
+ if(view==='permission')return 'Tap to inspect the pending permission.'
+ if(state===8)return 'Tap the display to wake.'
+ if(state===7)return 'Host offline. Pick another expression to reconnect.'
+ if(view==='question')return 'Hold to reply. Tap the display to go back.'
+ if(view==='detail')return 'Tap to return. Swipe left or right to change sessions.'
+ if(state===4)return 'Tap to read the question, or hold to reply.'
+ return 'Tap for details. Swipe left or right to switch sessions.'
+}
+function ui(){
+ $('#index').textContent='Companion 0'+(who+1)+' / 0'+companions.length
+ $('#name').textContent=companions[who].name
+ $('#description').textContent=companions[who].description
+ const locked=sessions[current].agent!=='Codex'||[7,8].includes(state)||['permission','approval','list'].includes(view)
+ $('#turnChange').hidden=!(busy&&replyMode!=='send'&&(holding||view==='transcribe'))
+ talk.disabled=side.disabled=locked||busy&&!holding&&view!=='queued'
+ $('#talk span').textContent=view==='queued'?'Cancel queued message':holding?'Release to send':busy?'Sending reply':locked?'Voice unavailable':'Hold to talk'
+ for(const key of [talk,side])key.classList.toggle('held',holding)
+ for(const item of document.querySelectorAll('nav button,.switcher button,.details select,.states button'))item.disabled=busy
+ $('#switch').disabled=busy||[7,8].includes(state)
+ $('#switch').textContent=view==='list'?'Back to face':'Switch session ›'
+ document.querySelectorAll('.states button').forEach((item,i)=>item.setAttribute('aria-pressed',i===state))
+ $('#pause').innerHTML='<svg viewBox="0 0 24 24"><path d="'+(paused?'M6 4L19 12L6 20Z':'M8 5v14M16 5v14')+'"/></svg>'+(paused?'Play motion':'Pause motion')
+ face.setAttribute('aria-label',[sessions[current].name,states[state],holding&&replyMode!=='send'?replyMode:view].join(', '))
+ if(!busy)show(instructions())
+ render()
+}
+states.forEach((s,i)=>{
+ const button=document.createElement('button')
+ button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[i]+'"/></svg>'+s
+ button.onclick=()=>change(i)
+ $('.states').append(button)
+})
+function select(i){
+ current=(i+sessions.length)%sessions.length
+ change(sessions[current].state)
+}
+$('#prev').onclick=()=>choose(who-1)
+$('#next').onclick=()=>choose(who+1)
+$('#switch').onclick=()=>change(state,view==='list'?'home':'list')
+function tap(){
+ if(busy)return
+ if(state===8){change(0);return}
+ if(view==='approval'){change(state,'permission');return}
+ if(view==='permission'){change(state,'approval');return}
+ if(view!=='home'){change(state);return}
+ change(state,state===4?'question':'detail')
+}
+let start
+face.onpointerdown=e=>{
+ if(view==='queued'){cancel('Queue canceled. Current work continues.');return}
+ if(holding){cancel('Canceled. Nothing sent.');return}
+ if(!busy&&e.isPrimary){face.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY]}
+}
+face.onpointercancel=()=>{start=null}
+face.onpointerup=e=>{
+ if(!start||busy||!e.isPrimary)return
+ const box=face.getBoundingClientRect(),scale=466/box.width
+ const dx=(e.clientX-start[0])*scale,dy=(e.clientY-start[1])*scale
+ start=null
+ if(state===8||state===7){tap();return}
+ if(Math.max(Math.abs(dx),Math.abs(dy))>45){
+  if(Math.abs(dx)>Math.abs(dy))select(current+(dx<0?1:-1))
+  else change(state,dy>0?'home':'list')
+ }else if(view==='list'){
+  const y=(e.clientY-box.top)*scale,x=(e.clientX-box.left)*scale
+  const n=Math.round((y-150)/84)
+  if(n>=0&&n<sessions.length&&x>62&&x<404&&Math.abs(y-150-n*84)<=40)select(n)
+  else change(state)
+ }else tap()
+}
+face.onkeydown=e=>{
+ if(busy)return
+ if(e.key==='Enter')tap()
+ if([7,8].includes(state))return
+ if(e.key==='ArrowRight')select(current+1)
+ if(e.key==='ArrowLeft')select(current-1)
+}
+function stopMic(){
+ if(stream)stream.getTracks().forEach(track=>track.stop())
+ if(audioContext)audioContext.close()
+ stream=analyser=audioContext=samples=undefined
+}
+let before,trigger,replyMode
+$('#turnChange').onclick=()=>cancel('Turn changed. Nothing sent.')
+function cancel(message){
+ if(!busy)return
+ clearTimeout(timer);holding=busy=false;trigger=null
+ stopMic();change(...before);show(message)
+}
+async function listen(source){
+ if(view==='queued'){cancel('Queue canceled. Current work continues.');return}
+ if(busy||talk.disabled||$('#simulator').hidden)return
+ const token=++recording
+ before=[state,view];trigger=source
+ const activeTurn=(state===2||state===3)&&['home','detail'].includes(view)
+ replyMode=activeTurn?delivery.value:'send'
+ holding=busy=true;start=null
+ if(input.selectedIndex)voice=0
+ change(1)
+ show('Tap the display or press Escape to cancel.')
+ if(!input.selectedIndex)return
+ try{
+  audioContext=new AudioContext()
+  await audioContext.resume()
+  if(!holding||token!==recording)return
+  const permission=await navigator.mediaDevices.getUserMedia({audio:true})
+  if(!holding||token!==recording){permission.getTracks().forEach(track=>track.stop());return}
+  stream=permission
+  analyser=audioContext.createAnalyser()
+  samples=new Float32Array(analyser.fftSize)
+  audioContext.createMediaStreamSource(stream).connect(analyser)
+  stream.getTracks()[0].onended=()=>{if(holding&&token===recording)cancel('Mic stopped. Nothing sent.')}
+ }catch(error){
+  if(holding&&token===recording)cancel('Mic unavailable. Choose Simulated to try the flow.')
+ }
+}
+function release(source){
+ if(!holding||trigger!==source)return
+ if(input.selectedIndex&&!analyser){cancel('Mic unavailable before release. Try holding again.');return}
+ stopMic();holding=false;trigger=null
+ const queue=replyMode==='queue'
+ const action=queue?'Queueing for ':replyMode==='steer'?'Steering the same turn in ':'Sending to '
+ const journey=[
+  [2,'transcribe','Decoding a sample reply…',880],
+  [2,'send',action+sessions[current].name+'…',900],
+  queue?[3,'queued','Simulated queue. Tap to cancel before the current turn ends.',5500]:[3,'sent','Simulated receipt. The selected session stays pinned.',700],
+  [3,'home',queue?'The next turn started with your sample reply.':'Running the sample test suite…',1800],
+  [5,'home','Simulated turn finished.',1800]
+ ]
+ function advance(){
+  if(!journey.length){busy=false;change(0);return}
+  const [s,v,message,delay]=journey.shift()
+  change(s,v);show(message)
+  timer=setTimeout(advance,delay)
+ }
+ advance()
+}
+for(const button of [talk,side]){
+ button.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary||busy&&view!=='queued')return
+  button.setPointerCapture(e.pointerId);listen(e.pointerId)
+ }
+ button.onpointerup=e=>release(e.pointerId)
+ button.onlostpointercapture=button.onpointercancel=e=>{
+  if(trigger===e.pointerId)cancel('Canceled. Nothing sent.')
+ }
+ button.oncontextmenu=e=>e.preventDefault()
+}
+window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&holding)cancel('Canceled. Nothing sent.')
+ if(e.code==='Space'&&!$('#simulator').hidden&&!e.target.closest('a,select,summary')){
+  e.preventDefault()
+  if(!e.repeat)listen('keyboard')
+ }
+})
+window.addEventListener('keyup',e=>{if(e.code==='Space')release('keyboard')})
+window.addEventListener('blur',()=>{if(holding)cancel('Canceled. Nothing sent.')})
+window.addEventListener('pagehide',()=>{if(holding)cancel('Canceled. Nothing sent.')})
+function gallery(tab){
+ const cards=$('#'+tab+' .cards')
+ cards.replaceChildren()
+ const concepts=tab==='concepts'
+ const list=concepts?companions.map(({name,description})=>[name,0,'home',description]):screens
+ list.forEach(([name,s,v,description],i)=>{
+  const entry=document.createElement('button'),canvas=document.createElement('canvas')
+  canvas.width=canvas.height=466
+  const id=concepts?i:who
+  const session=v==='question'?1:0
+  draw(canvas.getContext('2d'),id,s,v,sessions[session],poses[s],1.45,0,s===1?.72:0,s===8?.38:s===7?.54:1)
+  const h=document.createElement('h3'),p=document.createElement('p')
+  h.textContent=name;p.textContent=description
+  entry.append(canvas,h,p)
+  entry.onclick=()=>{current=session;choose(id,s,v);openTab('simulator');scrollTo(0,0)}
+  cards.append(entry)
+ })
+}
+function openTab(tab){
+ for(const button of document.querySelectorAll('nav button')){
+  const active=button.dataset.tab===tab
+  button.setAttribute('aria-pressed',active)
+  $('#'+button.dataset.tab).hidden=!active
+ }
+ if(tab==='simulator')ui()
+ else gallery(tab)
+ $('#pause').style.visibility=tab==='simulator'?'visible':'hidden'
+ motion()
+}
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>openTab(button.dataset.tab)
+ui()
+motion()
+</script>
+</html>

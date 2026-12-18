@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+image=${1:-mac/build/Prompty.dmg}
+volume=$(mktemp -d)
+trap 'rmdir "$volume"' EXIT
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$volume" "$image"
+trap 'hdiutil detach "$volume" && if [[ -d $volume ]]; then rmdir "$volume"; fi' EXIT
+
+app="$volume/Prompty.app"
+helpers="$app/Contents/Helpers"
+resources="$app/Contents/Resources"
+host="$resources/PromptyHost"
+[[ $(readlink "$volume/Applications") == /Applications ]]
+codesign --verify --deep --strict "$app"
+[[ $(plutil -extract PromptyBundledRuntime raw "$app/Contents/Info.plist") == true ]]
+for file in bootloader.bin partition-table.bin prompty.bin; do
+  test -s "$resources/Firmware/$file"
+done
+notices="$resources/Firmware/Notices"
+for file in "$notices"/{ESP-IDF,firmware,cJSON,newlib,TinyCrypt,NimBLE,NimBLE-NOTICE,esptool,esp-flasher-stub}.txt \
+  "$notices"/{lvgl__lvgl,lvgl-printf,Montserrat,FontAwesome5,FreeType}.txt \
+  "$notices"/{waveshare__esp32_s3_touch_amoled_1_75,waveshare__esp_lcd_touch_cst9217,espressif__libpng,espressif__zlib}.txt \
+  "$resources"/Licenses/{LICENSE,THIRD_PARTY_NOTICES.md,node-LICENSE,whisper.cpp-LICENSE,speech.txt} "$host/node_modules/ws/LICENSE"; do
+  [[ -s "$file" ]] || { echo "Missing notice: $file" >&2; exit 1; }
+done
+if [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]]; then
+  test -s "$resources/Licenses/Sparkle-LICENSE"
+fi
+tar -tzf "$notices"/esptool-v*.tar.gz | grep -E '^esptool-[^/]+/esptool/__init__\.py$'
+tar -tzf "$notices"/esptool-legacy-flasher-stub-v*.tar.gz | grep -E '^esptool-legacy-flasher-stub-[^/]+/flasher_stub/stub_flasher\.c$'
+model=$(plutil -extract filename raw "$host/host/speech/model.json")
+[[ -z $(find "$app" -name "$model") ]]
+for executable in "$helpers/node" "$helpers/prompty-speech"; do
+  otool -L "$executable" | awk 'NR > 1 && $1 !~ /^\/(usr\/lib|System\/Library)\// { print; exit 1 }'
+done
+
+export PATH=/usr/bin:/bin
+"$helpers/esptool" version
+"$helpers/node" "$host/host/main.mjs" --help
+sample="$PWD/host/speech/sample.mjs"
+(
+  cd "$host"
+  "$helpers/node" --input-type=module - "$sample" "$helpers/prompty-speech" <<'JS'
+import { createSpeech } from './host/speech/index.mjs'
+const { sample, checkTranscript } = await import(process.argv[2])
+const speech = await createSpeech({ executable: process.argv[3] })
+try {
+  const sampleRate = 24000
+  const recording = speech.begin({ sampleRate })
+  recording.push(sample(sampleRate))
+  checkTranscript(await recording.finish())
+} finally {
+  speech.close()
+}
+JS
+)

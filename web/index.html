@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>prompty · Live sessions</title>
+  <link rel="stylesheet" href="web/style.css" />
+  <link rel="stylesheet" href="web/live.css" />
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M2 22C2 12 10 9 20 9S38 12 38 22Q38 35 20 35T2 22M20 7Q19 0 29 1Q28 8 20 7"
+        />
+        <path stroke="var(--paper)" stroke-width="4" d="M14 19v5m12-5v5" /></svg
+      >prompty
+    </div>
+    <div id="connection" role="status">Connecting</div>
+    <a href="simulator.html" target="_blank" rel="noopener"
+      >Simulator <svg viewBox="0 0 24 24"><path d="M6 18L18 6M6 6H18V18" /></svg
+    ></a>
+  </header>
+  <main>
+    <section id="simulator">
+      <div class="stage">
+        <div class="device">
+          <div class="power"></div>
+          <button aria-label="Hold side button to talk" id="side"></button>
+          <div class="rim"></div>
+          <div class="bezel"></div>
+          <div class="glass"></div>
+          <canvas
+            width="466"
+            height="466"
+            id="face"
+            role="button"
+            tabindex="0"
+            aria-label="Session details"
+          ></canvas>
+        </div>
+        <div class="companion" aria-label="Companion">
+          <button aria-pressed="true" disabled>Pip</button><button aria-pressed="false" disabled>Tuck</button>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="row">
+          <span class="kicker" id="scope">Local sessions</span
+          ><button id="pause" class="playback">Pause motion</button>
+        </div>
+        <h1>Sessions</h1>
+        <div id="threads" aria-label="Agent sessions"></div>
+        <p id="empty"></p>
+        <p id="detail"></p>
+        <section id="reply" hidden aria-label="Send a prompt">
+          <div class="row" id="entry">
+            <textarea
+              id="draft"
+              rows="2"
+              maxlength="4000"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Type a follow-up"
+              aria-label="Prompt"
+            ></textarea>
+            <button class="round" id="send" disabled aria-label="Send prompt">
+              <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+            </button>
+          </div>
+          <p id="transcript" hidden></p>
+          <button class="talk" id="talk" disabled>
+            <svg viewBox="0 0 24 24">
+              <rect x="9" y="2" width="6" height="13" rx="3" />
+              <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" /></svg
+            ><span>Hold to talk</span><kbd>Space</kbd>
+          </button>
+          <button id="discard" hidden>Cancel recording</button>
+        </section>
+        <div id="notice" role="status"></div>
+        <details class="details">
+          <summary>Preferences</summary>
+          <label class="row"
+            >While working<select id="delivery" disabled>
+              <option value="steer">Steer current turn</option>
+              <option value="queue" disabled>Queue for next turn</option>
+            </select></label
+          >
+          <p id="policy"></p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span id="devices"></span><span>Speech stays on this computer. Final prompts go to the agent.</span>
+  </footer>
+  <script src="web/companion.js"></script>
+  <script src="web/app.js"></script>
+</html>

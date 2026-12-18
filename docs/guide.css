@@ -1,0 +1,161 @@
+:root {
+  --paper: #f8f6ef;
+  --ink: #282722;
+  --rule: #dcd8cc;
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.58 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.012em;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+header, main, footer { width: min(87%, 1160px); margin: auto }
+header, nav, .actions, figcaption, .picker, button, footer { display: flex; align-items: center }
+header, footer { justify-content: space-between; gap: 16px; font-size: 14px }
+header { padding: 24px 0; border-bottom: 1px solid var(--rule) }
+nav { gap: clamp(16px, 3vw, 40px); font-weight: 500 }
+nav svg { margin-left: 6px; vertical-align: -.12em }
+[hidden] { display: none }
+button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; justify-content: center }
+a { color: var(--ink); text-underline-offset: .22em; text-decoration-thickness: 1px }
+header a, .start { text-decoration: none }
+a:hover { color: #9c410c }
+:focus-visible { outline: 3px solid #0e746e; outline-offset: 4px }
+.wordmark, h1, h2, h3 {
+  font: 400 38px/1 "Times New Roman", Times, serif;
+  letter-spacing: -.042em;
+  margin: 0;
+}
+.wordmark { position: relative; letter-spacing: -.055em }
+.wordmark svg { position: absolute; right: 0; top: -.07em; width: .29em }
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 53% 47%;
+  align-items: center;
+  padding: clamp(66px, 7vw, 104px) 0;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -6%;
+  background: radial-gradient(ellipse 27% 50% at 73% 50%, #e9e2d3, transparent);
+}
+h1 { font-size: clamp(58px, 7.45vw, 100px); line-height: .93 }
+h1 em { letter-spacing: -.045em }
+p, dd { margin: 14px 0 0; color: #58574f; text-wrap: pretty }
+.hero p { margin-top: 26px; font-size: clamp(17px, 1.44vw, 20px); max-width: 24em; line-height: 1.5 }
+.actions { gap: 30px; margin-top: 36px; font-weight: 500 }
+.start { display: inline-flex; align-items: center; gap: 22px; border-radius: 40px; padding: 10px 10px 10px 24px; background: var(--ink); color: white }
+.start:hover { background: #413e34; color: white }
+.start svg { color: var(--ink) }
+#simulator { margin: 0; display: grid; justify-items: center }
+.dial {
+  position: relative;
+  width: min(81%, 428px);
+  aspect-ratio: 1;
+  isolation: isolate;
+  border-radius: 50%;
+  background: linear-gradient(130deg, #fff 5%, #c5bfb4 35%, #544f44 75%, #28251e);
+  box-shadow: 2px 4px 5px #3827143b, 8px 19px 20px #36291130, 30px 30px 40px #40321a1a;
+}
+.dial::before, .dial::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 6%;
+  top: 44.5%;
+  height: 11%;
+  left: -1.4%;
+  border-radius: 22%;
+  background: linear-gradient(#959086, #fff, #bdb7ac, #857f74, #554f43);
+}
+.dial::after {
+  top: 42.5%;
+  height: 15%;
+  left: 96.3%;
+  background: linear-gradient(#b3501b, #ffad6a 10%, #ff882d 34%, #ff7721 68%, #db5d0c 88%, #722d08);
+  box-shadow: inset -2px 0 1px #ffca8e96;
+}
+.glass {
+  position: absolute;
+  inset: .4% .65% .9%;
+  border-radius: 50%;
+  background: conic-gradient(from -35deg, #fffef8, #bcb6ac, #faf6ed, #bbb6ae, #938f86, #f2f0e9, #b6b0a5, #969288, #fbf9f1, #acaaa3, #d3d0ca, #fffffb, #fffef8);
+  box-shadow: inset 0 1px 2px white, 0 1px 2px #18160c;
+}
+#face, .glass::after { position: absolute; inset: 2.8%; width: 94.4%; border-radius: 50% }
+#face {
+  background: #000 url(./assets/Pip.svg) center / 50% no-repeat;
+  box-shadow: 0 0 0 2px #191815, 2px 3px 2px white, -2px -3px 2px #0009;
+}
+.glass::after {
+  content: "";
+  background: radial-gradient(circle at 18% 0, #ffffff32, transparent 52%);
+  box-shadow: inset 0 0 0 2px #111, inset 0 0 0 3px #ffffff30;
+}
+figcaption { position: relative; margin-top: 44px; font-size: 15px; font-weight: 500 }
+.picker { padding: 4px; border-radius: 40px; background: #25221910 }
+.picker button { width: 100px; height: 38px; gap: 7px; border-radius: 24px }
+.picker button:hover, #pause:hover { background: #ffffff66 }
+.picker button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #0002 }
+#pause { position: absolute; left: calc(100% + 8px); border-radius: 50%; width: 40px; height: 40px; color: #65635d }
+#pause[aria-label^="Pause"] path:last-child, #pause[aria-label^="Play"] path:first-child { display: none }
+.guide {
+  display: grid;
+  grid-template-columns: 35% 1fr;
+  gap: 9%;
+  padding: clamp(54px, 6vw, 84px) 0;
+  border-top: 1px solid var(--rule);
+}
+h2 { font-size: clamp(39px, 4.65vw, 62px) }
+.guide > div p { max-width: 32ch; margin-top: 20px }
+h3 { font-size: 32px; letter-spacing: -.04em }
+ol, dl { margin: 0; padding: 0; min-width: 0 }
+ol { list-style: none; counter-reset: step }
+li { position: relative; counter-increment: step }
+li::before {
+  position: absolute;
+  right: calc(100% + 24px);
+  content: counter(step, decimal-leading-zero);
+  font: italic 24px/32px "Times New Roman", Times, serif;
+  color: #994617;
+}
+li + li, dd + dt { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--rule) }
+pre { background: #eeebe2; padding: 20px 24px; margin: 22px 0; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.75 Menlo, monospace }
+strong, dt { font-weight: 600; color: var(--ink) }
+dd { margin-top: 5px }
+dd + dt { margin-top: 20px; padding-top: 20px }
+footer { padding: 30px 0 42px; border-top: 1px solid var(--rule); flex-wrap: wrap }
+@media (max-width: 960px) {
+  header, main, footer { width: 90% }
+  .hero::before { inset-inline: -5% }
+  .actions { gap: 20px; font-size: 15px }
+  .guide { grid-template-columns: 32% 1fr; gap: 10% }
+}
+@media (max-width: 760px) {
+  header, main, footer { width: min(88%, 520px) }
+  header { padding: 18px 0 }
+  .wordmark { font-size: 32px }
+  nav, footer { font-size: 13px }
+  nav svg { width: 12px; margin-left: 2px }
+  .hero, .guide { grid-template-columns: 100%; gap: 44px; padding: 44px 0 }
+  .hero::before { background: radial-gradient(ellipse 50% 30% at 50% 70%, #e9e2d3, transparent) }
+  h1 { font-size: min(14.4vw, 82px) }
+  h2 { font-size: 42px }
+  .hero p { margin-top: 18px }
+  .actions { margin-top: 24px }
+  .start { padding: 8px 8px 8px 18px; gap: 14px }
+  .dial { width: min(80%, 340px) }
+  figcaption { margin-top: 32px }
+  .picker button { width: 85px }
+  .guide > div p { max-width: none; margin-top: 12px }
+  li::before { position: static; margin-right: 12px }
+  h3 { display: inline; font-size: 27px }
+  pre { padding: 16px; font-size: 13px }
+}
+@media (max-width: 410px) {
+  pre { padding-inline: 12px; font-size: clamp(12px, 3.7vw, 13px) }
+  .actions { font-size: 14px; gap: 16px }
+}

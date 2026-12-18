@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prompty for Mac | A face for your coding agent</title>
+  <meta name="description" content="Follow a coding session on a tiny round display and talk to Codex with a button. Try Pip and Tuck in the simulator or build Prompty on your Mac.">
+  <link rel="icon" href="./assets/Pip.svg">
+  <link rel="stylesheet" href="./guide.css">
+  <script defer src="./web/companion.js"></script>
+  <script defer src="./guide.js"></script>
+</head>
+<body>
+  <header>
+    <a class="wordmark" href="./">Prompty<svg viewBox="0 0 12 12" aria-hidden="true">
+      <linearGradient id="leaf"><stop stop-color="#ff9b45"/><stop offset="1" stop-color="#f35917"/></linearGradient>
+      <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
+    </svg></a>
+    <nav aria-label="Main">
+      <a href="#controls">Controls</a>
+      <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      </svg></a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div>
+        <h1>A face for your <br><em>coding agent.</em></h1>
+        <p>Prompty shows your Mac's coding session on a tiny round display. When Codex needs you, hold a button to reply by voice.</p>
+        <div class="actions">
+          <a class="start" href="#setup">Get started<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="16" fill="#fffef9"/>
+            <path d="M16 9v14m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          </svg></a>
+          <a href="./simulator.html">Try the simulator</a>
+        </div>
+      </div>
+      <figure id="simulator">
+        <div class="dial">
+          <div class="glass">
+            <canvas width="932" height="932" id="face" role="img" aria-label="Pip at work"></canvas>
+          </div>
+        </div>
+        <figcaption hidden>
+          <div class="picker" role="group" aria-label="Companion">
+            <button aria-pressed="true"><img src="./assets/Pip.svg" alt="" width="24" height="24">Pip</button>
+            <button aria-pressed="false"><img src="./assets/Tuck.svg" alt="" width="24" height="24">Tuck</button>
+          </div>
+          <button id="pause" aria-label="Pause animation">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+              <path d="M4 2h3v12H4zM10 2h3v12h-3z"/>
+              <path d="M4 1 15 8 4 15z"/>
+            </svg>
+          </button>
+        </figcaption>
+      </figure>
+    </section>
+    <section id="setup" class="guide">
+      <div>
+        <h2>Getting started</h2>
+        <p>Build Prompty from source on your Mac. A signed disk image isn't available on <a href="https://github.com/L8ley/prompty/releases">GitHub Releases</a> yet.</p>
+      </div>
+      <ol>
+        <li>
+          <h3>Build the Mac app</h3>
+          <p>You'll need macOS 14 or later, Xcode Command Line Tools, Node.js 24 or later and CMake. Open Terminal and run these commands.</p>
+          <pre><code>git clone \
+  https://github.com/L8ley/prompty
+cd prompty
+npm ci
+npm run speech
+npm run mac
+open mac/build/Prompty.app</code></pre>
+          <p>The <a href="https://github.com/L8ley/prompty#build-the-mac-app-from-source">source build</a> downloads an English speech model. Your Mac transcribes your voice locally. Only the final text goes to your agent, which may use a cloud provider.</p>
+        </li>
+        <li>
+          <h3>Choose a conversation</h3>
+          <p>In <strong>Projects</strong>, click <strong>Add Folder</strong>, choose a project and click <strong>Done</strong>. Only share folders you trust. Prompty includes subfolders and your agent keeps its usual permissions.</p>
+          <p>Start Codex CLI in that folder and leave the terminal open. Select the conversation in Prompty. Check <a href="https://github.com/L8ley/prompty#what-you-can-send">agent compatibility</a> for Codex versions that accept voice prompts and for Claude Code support.</p>
+        </li>
+        <li>
+          <h3>Prepare the display</h3>
+          <p>Check the board marking for the standard Waveshare <a href="https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75">ESP32-S3-Touch-AMOLED-1.75</a>. The 1.75C is untested. The enclosure shown above is a design study.</p>
+          <p>If the board isn't running Prompty, connect it with a USB data cable. Follow the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md">firmware guide</a> to build with ESP-IDF 5.5.5, back up the board and check its flash layout before installing.</p>
+        </li>
+        <li>
+          <h3>Pair over Bluetooth</h3>
+          <p>Open <strong>Connect Device</strong> in Prompty and choose <strong>Pair Device</strong>. Allow Bluetooth access. Enter the six digits shown on the board in the macOS pairing prompt. Confirm the second code only if it matches on both screens.</p>
+          <p>Check that your conversation appears on the display. Keep Prompty running and your Mac awake, unlocked and in range. Anyone holding the paired board can send prompts while the Mac is unlocked.</p>
+        </li>
+      </ol>
+    </section>
+    <section id="controls" class="guide">
+      <div>
+        <h2>On the display</h2>
+        <p>Pip and Tuck type while your agent works. A raised hand means your agent needs you.</p>
+      </div>
+      <dl>
+        <dt>Switch sessions</dt>
+        <dd>Swipe sideways to change conversations or up to see the list. Tap the face for details.</dd>
+        <dt>Switch companions</dt>
+        <dd>Touch and hold Pip to switch to Tuck. Hold again to switch back.</dd>
+        <dt>Send a prompt</dt>
+        <dd>Check the conversation first. Hold <strong>BOOT</strong> to speak and release within two minutes to send. Approvals stay on your Mac.</dd>
+        <dt>Cancel a recording</dt>
+        <dd>Tap the display while holding <strong>BOOT</strong>. The recording also cancels if you reach the two-minute limit.</dd>
+      </dl>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/L8ley/prompty#privacy-and-limitations">Privacy and limitations</a>
+    <a href="https://github.com/L8ley/prompty#connect-the-board">Connection help</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,112 @@
+import Foundation
+
+@main
+@MainActor
+struct ClientTests {
+    static func waitFor(_ condition: () -> Bool) async throws {
+        while !condition() { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    static func main() async throws {
+        let endpoint = URL(filePath: CommandLine.arguments[1])
+        guard let port = Int(CommandLine.arguments[2]) else { preconditionFailure() }
+        let valid = try HostEndpoint.read(from: endpoint, port: port)
+        let device = try valid.request(device: true)
+        precondition(device.url?.absoluteString == "ws://127.0.0.1:\(port)/device")
+        precondition(device.value(forHTTPHeaderField: "Origin") == nil)
+        for path in CommandLine.arguments.dropFirst(4) {
+            precondition((try? HostEndpoint.read(from: URL(filePath: path), port: port)) == nil)
+        }
+
+        let session = URLSession(configuration: .ephemeral, delegate: LoopbackOnly(), delegateQueue: nil)
+        let board = session.webSocketTask(with: device)
+        board.resume()
+        guard case .string(let first) = try await board.receive() else { preconditionFailure() }
+        let snapshot = try JSONDecoder().decode(HostSnapshot.self, from: Data(first.utf8))
+        precondition(snapshot.sessions.count == 2)
+        board.cancel(with: .goingAway, reason: nil)
+        session.invalidateAndCancel()
+
+        let empty = ProjectHost(endpointFile: endpoint.appendingPathExtension("missing"), port: port)
+        precondition(empty.managesHost && empty.roots.isEmpty)
+        let managed = HostClient(projects: empty, endpoint: endpoint, port: port)
+        try await Task.sleep(for: .milliseconds(400))
+        if managed.snapshot != nil { throw URLError(.userAuthenticationRequired) }
+
+        let temporary = [ProjectFolder(path: "/tmp")]
+        precondition(temporary.matchesSharedPaths(["/private/tmp"]))
+        precondition(!temporary.matchesSharedPaths(["/private/tmp/Other"]))
+        precondition(!temporary.matchesSharedPaths(["/tmp", "/tmp/Other"]))
+        var folders = [ProjectFolder]()
+        let folder = endpoint.deletingLastPathComponent().appending(path: "Calendar")
+        folders.share([folder, folder])
+        precondition(folders.count == 1 && folders[0].isShared)
+        folders[0].isShared = false
+        let parent = ProjectFolder(path: folder.deletingLastPathComponent().path)
+        let sibling = ProjectFolder(path: parent.path + "2")
+        precondition([parent, folders[0]].coveringFolder(for: folders[0]) == parent)
+        precondition([sibling, folders[0]].coveringFolder(for: folders[0]) == nil)
+        precondition([parent].coveringFolder(for: parent) == nil)
+        precondition([ProjectFolder(path: parent.path, isShared: false)].coveringFolder(for: folders[0]) == nil)
+        empty.apply(folders)
+        let restored = ProjectHost(endpointFile: endpoint.appendingPathExtension("missing"), port: port)
+        precondition(restored.roots.isEmpty && restored.folders == folders)
+        folders.share([folder])
+        precondition(folders.count == 1 && folders[0].isShared)
+        empty.apply([])
+        precondition(empty.folders.isEmpty)
+        let terminal = ProjectHost(endpointFile: endpoint, port: port)
+        precondition(!terminal.managesHost && terminal.roots == valid.roots)
+        terminal.apply(folders)
+        precondition(terminal.roots == valid.roots)
+        let stale = ProjectHost(endpointFile: endpoint, port: port)
+        stale.useSavedProjects()
+        precondition(stale.managesHost && stale.roots.isEmpty && !stale.accepts(valid))
+
+        let client = HostClient(projects: terminal, endpoint: endpoint, port: port)
+        try await waitFor { client.snapshot?.sessions.count == 2 }
+        guard let sessions = client.snapshot?.sessions else { preconditionFailure() }
+        precondition(client.selection == nil)
+        precondition(client.matches(" calendar   EDIT ").map(\.id) == [sessions[1].id])
+        precondition(client.matches("review needed").map(\.id) == [sessions[0].id])
+        precondition(client.matches("claude").isEmpty)
+        precondition(client.matches("CODEX").count == 2)
+        precondition(client.matches("  ").count == 2)
+        let tagged = Conversation(id: "other", agent: "Codex", project: "App",
+                                  name: "Fix search · bd301a", detail: "", state: .idle, canTalk: true)
+        precondition(tagged.label.title == "Fix search" && tagged.label.code == "bd301a")
+        precondition(sessions[0].label.code == nil && sessions[0].label.title == "Review")
+        let review = Conversation(id: "review", agent: "Codex", project: "App", name: "Edit",
+                                  detail: "Review on your computer", state: .approval, canTalk: false)
+        precondition(review.hint(selected: false, speech: true).isEmpty)
+        precondition(review.hint(selected: true, speech: true) == review.detail)
+        let unknown = Conversation(id: "other", agent: "Codex", project: "App", name: "Edit",
+                                   detail: "", state: .idle, canTalk: false)
+        precondition(unknown.hint(selected: false, speech: true).isEmpty)
+        precondition(unknown.hint(selected: true, speech: true) == "View only")
+        precondition(unknown.hint(selected: true, speech: false).isEmpty)
+        precondition(tagged.hint(selected: true, speech: true).isEmpty)
+        client.select(sessions[0].id)
+        try await waitFor { client.selection?.name == "Review" }
+        precondition(client.selection?.state == .approval)
+        client.select(sessions[1].id)
+        try await waitFor { client.selection?.name == "Edit" }
+        precondition(client.selection?.state == .idle)
+
+        let retired = endpoint.appendingPathExtension("retired")
+        try FileManager.default.moveItem(at: endpoint, to: retired)
+        client.reconnect()
+        precondition(client.snapshot == nil && client.connectedHost == nil)
+        try await Task.sleep(for: .milliseconds(50))
+        let reopened = URL(filePath: CommandLine.arguments[3])
+        try FileManager.default.moveItem(at: reopened, to: endpoint)
+        try await waitFor { client.selection?.name == "Edit" }
+        precondition(client.connectedRoots == [endpoint.deletingLastPathComponent().appending(path: "Calendar").path])
+        client.choose(.tuck)
+        try await waitFor { client.snapshot?.companion == .tuck }
+        precondition(client.selection?.name == "Edit")
+        client.select(sessions[0].id)
+        try await waitFor { client.snapshot?.message == "Unlock your computer to continue." }
+        precondition(client.selection == nil && client.snapshot?.sessions.isEmpty == true)
+    }
+}

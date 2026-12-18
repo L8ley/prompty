@@ -1,0 +1,28 @@
+{
+  "name": "prompty",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "homepage": "https://l8ley.github.io/prompty/",
+  "repository": "https://github.com/L8ley/prompty",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node host/main.mjs",
+    "unpair": "node host/pair.mjs --forget",
+    "speech": "bash host/speech/setup.sh",
+    "test": "node --test 'host/**/*.test.mjs'",
+    "test:codex": "node --test host/agents/codex.live.mjs",
+    "test:mac": "node --test 'mac/Tests/*.test.mjs'",
+    "test:dmg": "bash mac/Distribution/test.sh",
+    "mac": "bash mac/build.sh",
+    "dmg": "bash mac/Distribution/package.sh --local",
+    "release:mac": "bash mac/Distribution/package.sh --release",
+    "check": "node --check docs/guide.js && node --check web/app.js && node --check web/capture.js && node --check web/companion.js && node --run test"
+  },
+  "dependencies": {
+    "ws": "8.23.3"
+  }
+}

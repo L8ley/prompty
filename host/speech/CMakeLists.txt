@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(prompty_speech LANGUAGES C CXX)
+add_subdirectory("${WHISPER_SOURCE}" whisper EXCLUDE_FROM_ALL)
+add_executable(prompty-speech worker.cpp)
+target_compile_features(prompty-speech PRIVATE cxx_std_17)
+target_compile_options(prompty-speech PRIVATE -Wall -Wextra)
+target_link_libraries(prompty-speech PRIVATE whisper)
