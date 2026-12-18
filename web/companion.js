@@ -2,14 +2,8 @@
 const $=s=>document.querySelector(s)
 const face=$('#face'), ctx=face.getContext('2d')
 const companions=[
- {
-  name:'Pip',draw:pip,accent:'#76f7df',tempo:1,
-  description:'A curious desk bot. His eyes move first. The little orange sprout catches up a beat later.'
- },
- {
-  name:'Tuck',draw:tuck,accent:'#ffbf68',tempo:1.2,
-  description:'A fox with a sea-green scarf. His tail gives him away when he gets excited.'
- }
+ {name:'Pip',draw:pip,accent:'#76f7df',tempo:1},
+ {name:'Tuck',draw:tuck,accent:'#ffbf68',tempo:1.2}
 ]
 const states=['Idle','Listening','Thinking','Working','Waiting','Completed','Error','Disconnected','Sleeping']
 const tau=Math.PI*2, {cos,sin}=Math
@@ -43,6 +37,7 @@ const poses=[
  [0,8,.47,-.09,10,.94,.79,-.15],
  [0,1,.01,.08,12,.90,.95,.14]
 ]
+const contentPose=[0,2,.64,-.055,2,1,.09,.77]
 function easeInOut(t){
  const x=Math.max(0,Math.min(1,t))
  return x*x*(3-2*x)
@@ -295,8 +290,7 @@ function tipAngle(a,level){
  const [gx,,,tilt,,,swing]=a
  return tilt+gx*.015+swing*.36-level*.43
 }
-function settled(state,level){
- const a=poses[state]
+function settled(state,level,a=poses[state]){
  return {
   headX:a[0],headY:a[1],tip:tipAngle(a,level),tipSpeed:0,
   listen:Number(state===1),ponder:Number(state===2),work:Number(state===3),wait:Number(state===4),
@@ -415,6 +409,9 @@ let who=0, state=0, current=0,view='home',frameId
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches, clock=0, last=0, switched=0
 let pose=poses[0].slice(),nextBlink=2.7,glanceAt=1,voice=0,opacity=1
 let movement=settled(state,0),lastGlance=-2,ear=1,phase=0
+function browserPose(i){
+ return i===0&&sessions[current]?.content?contentPose:poses[i]
+}
 function change(i,panel='home'){
  if(i!==state){
   switched=clock
@@ -424,8 +421,8 @@ function change(i,panel='home'){
  }
  state=i;view=panel
  if(paused){
-  pose=poses[i].slice()
-  movement=settled(i,i===1?.52:0)
+  pose=browserPose(i).slice()
+  movement=settled(i,i===1?.52:0,pose)
   opacity=state===8?.38:state===7?.54:1
  }
  ui()
@@ -454,11 +451,21 @@ function animate(dt){
  if(clock>nextBlink+.11)nextBlink=clock+(Math.random()<.1?.24:(2.4+Math.random()*3.9)/rate)
  if(clock>glanceAt&&(state===0||state===4))glance()
  const since=state===2?age%thoughtCycleSeconds:(clock-lastGlance)*rate
- const target=poses[state].slice()
+ const target=browserPose(state).slice()
  if(state===3)typing(m,target,age/typingCycleSeconds%1)
  m.squash=sin(age*14)*Math.exp(-age*4)*.04
  m.wave=m.wag=m.leftEar=m.rightEar=0
  const headX=gesture(m,target,state,since,ear)
+ if(state===5&&sessions[current]?.step==='done'){
+  const relax=easeInOut((age-gestureSeconds)/gestureSeconds)
+  for(let i=0;i<target.length;i++)target[i]+=(contentPose[i]-target[i])*relax
+  if(who===0)target[3]-=.13*m.joy
+  else{
+   m.leftEar=-.11*m.joy
+   m.rightEar=-.20*m.joy
+   m.wag-=.14*m.joy
+  }
+ }
  if(state===6)target[3]+=sin(age*18)*.18*Math.exp(-age*3)
  const ease=1-Math.exp(-dt*rate*13),eyeEase=1-Math.exp(-dt*31)
  for(let i=0;i<pose.length;i++)pose[i]+=(target[i]-pose[i])*(i<3?eyeEase:ease)

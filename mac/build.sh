@@ -43,8 +43,9 @@ cp LICENSE THIRD_PARTY_NOTICES.md mac/Distribution/Notices/speech.txt "$resource
 cp mac/Artwork/*.svg "$resources/"
 version=$(plutil -extract version raw package.json)
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
-mkdir -p "$bundle"/{host/{agents,speech},web,node_modules/ws/lib}
+mkdir -p "$bundle"/{host/{agents,speech},mac/Artwork,web,node_modules/ws/lib}
 cp package.json simulator.html studies.png direction.md "$bundle/"
+cp mac/Artwork/{Pip,Tuck}.svg "$bundle/mac/Artwork/"
 cp host/speech/model.json "$bundle/host/speech/"
 for dir in host host/agents host/speech; do
   for file in "$dir"/*.mjs; do

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { WebSocket } from 'ws'
 import { listen } from './server.mjs'
@@ -91,6 +92,22 @@ test('live sessions and simulator serve the same Prompty icon', async t => {
   assert.match(image.headers.get('content-type'), /^image\/png\b/)
   assert.equal(Buffer.from(await image.arrayBuffer()).readUInt32BE(), 0x89504e47)
   assert.equal((await fetch(new URL('/web/other.png', server.url))).status, 404)
+})
+
+test('the local simulator serves the Pip and Tuck portraits', async t => {
+  const server = await listen({ port: 0 })
+  t.after(() => server.close())
+  const page = await fetch(new URL('/simulator.html', server.url))
+  const images = [...(await page.text()).matchAll(/<img[^>]* src="([^"]+)"/g)]
+  for (const src of ['mac/Artwork/Pip.svg', 'mac/Artwork/Tuck.svg']) {
+    assert.ok(images.some(([, path]) => path === src), src)
+    const response = await fetch(new URL(src, page.url))
+    assert.equal(response.status, 200, src)
+    assert.match(response.headers.get('content-type'), /^image\/svg\+xml\b/)
+    const artwork = await readFile(new URL('../' + src, import.meta.url))
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), artwork)
+  }
+  assert.equal((await fetch(new URL('/mac/Artwork/PromptyTemplate.svg', server.url))).status, 404)
 })
 
 test('the local simulator loads its scripts without inline code or an agent connection', async t => {

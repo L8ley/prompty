@@ -27,9 +27,8 @@
   </header>
   <main>
     <nav aria-label="Simulator views">
-      <button data-tab="simulator" aria-pressed="true">Simulator</button>
-      <button data-tab="concepts" aria-pressed="false">Companions</button>
-      <button data-tab="screens" aria-pressed="false">Screens</button>
+      <button data-mode="demo" aria-pressed="true">Demo</button>
+      <button data-mode="playground" aria-pressed="false">Playground</button>
     </nav>
     <section id="simulator" aria-label="Simulator">
       <div class="stage">
@@ -40,46 +39,63 @@
           <canvas width="466" height="466" id="face" role="button" tabindex="0" aria-label="Session details" aria-describedby="notice"></canvas>
         </div>
         <div class="hardware">
-          <span>1.75″ AMOLED</span><span>Enclosure study</span>
-          <button class="playback" id="pause"></button>
+          <div class="picker" role="group" aria-label="Companion">
+            <button aria-pressed="true"><img src="mac/Artwork/Pip.svg" width="24" height="24" alt="">Pip</button>
+            <button aria-pressed="false"><img src="mac/Artwork/Tuck.svg" width="24" height="24" alt="">Tuck</button>
+          </div>
+          <button id="pause" aria-label="Pause motion">
+            <svg viewBox="0 0 18 18" aria-hidden="true" fill="currentColor" stroke="none">
+              <path d="M4 2h3v14H4zM11 2h3v14h-3z"/>
+              <path d="M4 2 16 9 4 16z"/>
+            </svg>
+          </button>
         </div>
       </div>
       <div class="controls">
-        <div class="row">
-          <h1 id="name"></h1>
-          <div class="switcher">
-            <button class="round" id="prev" aria-label="Previous companion"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
-            <button class="round" id="next" aria-label="Next companion"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>
+        <div id="story">
+          <div class="row">
+            <span class="kicker">Sample task · Codex</span>
+            <button id="replay" aria-label="Replay demo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.2 6M4 4v6h6"/></svg>Replay
+            </button>
+          </div>
+          <h1 aria-live="polite" aria-atomic="true"></h1>
+          <p id="description"></p>
+        </div>
+        <div id="playground" hidden>
+          <div class="row">
+            <h2>Expressions</h2>
+            <button id="switch">Switch session</button>
+          </div>
+          <div class="states" role="group" aria-label="Expressions"></div>
+          <h2>Screens</h2>
+          <div class="screens" role="group" aria-label="Screens">
+            <button data-panel="question">Question</button>
+            <button data-panel="approval">Approval</button>
+            <button data-panel="readonly">View only</button>
+            <button data-panel="transcribe">Transcribing</button>
+            <button data-panel="send">Sending</button>
+            <button data-panel="sent">Sent</button>
           </div>
         </div>
-        <p id="description"></p>
-        <div class="row rule">
-          <span class="kicker">Expression</span>
-          <button id="switch">Switch session</button>
-        </div>
-        <div class="states" role="group" aria-label="Expressions"></div>
         <div class="voice">
+          <a id="build" class="talk" href="https://l8ley.github.io/prompty/guide.html#hardware" hidden>
+            Build your own
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </a>
           <button class="talk" id="talk" aria-describedby="sample" aria-keyshortcuts="Space">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
             <span>Hold to talk</span><kbd aria-hidden="true">Space</kbd>
           </button>
-          <p id="sample">Sample transcript only. Nothing is sent.</p>
+          <p id="sample">Sample reply only. Your mic stays off.</p>
           <p id="notice" role="status"></p>
         </div>
       </div>
     </section>
-    <section id="concepts" class="gallery" hidden>
-      <h2>Choose a companion</h2>
-      <div class="cards"></div>
-    </section>
-    <section id="screens" class="gallery" hidden>
-      <h2>On the circle</h2>
-      <p>Choose a screen to try it on the 466 × 466 display. All sessions and messages are fictional.</p>
-      <div class="cards"></div>
-    </section>
   </main>
   <footer>
-    <label><input id="audio" type="checkbox"> Use my mic for the level meter only</label>
+    <span>1.75″ AMOLED · Enclosure study</span>
+    <label><input id="audio" type="checkbox" autocomplete="off"> Use my mic for the level meter only</label>
     <a href="https://l8ley.github.io/prompty/using.html#voice">Voice and touch controls</a>
   </footer>
 </body>

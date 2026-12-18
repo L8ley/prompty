@@ -8,7 +8,7 @@ This is the original feasibility study and proposal. The [project guide](https:/
 
 The board has the parts for it. The strongest result of this investigation is that a second client actually reached a running, normally launched Codex CLI in an isolated test. The biggest outstanding risks are concurrent input, first-syllable capture, legibility at 44.45 mm and battery life with Wi-Fi connected. I would spend the first hardware iteration on those four questions.
 
-[Open the offline simulator](simulator.html) or [see the native-pixel studies](studies.png). The simulator runs directly in a browser. Try **Working**, hold **Space** or the orange button, then release to see a sample reply. Press **Escape** while holding to cancel. Switch to **Screens** for the question, approval and error treatments. The enclosure is a design study. The display coordinates are real.
+[Open the offline simulator](simulator.html) or [see the native-pixel studies](studies.png). In **Demo**, wait for the raised hand or steer while Codex works. Hold **Space** or the orange button, then release to send a sample reply. Press **Escape** while holding to cancel. In **Playground**, try different expressions, switch sessions and preview approvals. The enclosure is a design study. The display coordinates are real.
 
 *Feasibility review • 17 December 2026 • macOS • Codex CLI 0.178.0 • Claude Code 2.1.290*
 
@@ -70,9 +70,9 @@ Keep **While working** in host preferences. Choose it once for all eligible Code
 
 If the selected method is unavailable, explain why and leave the message unsent. Stop work stays separate. Canceling a recording or a queued message must never interrupt the running agent.
 
-Try **Preferences** below the talk button in the simulator. Choose **Queue for next turn**, then **Working**. Hold and release Space. Tap the face to cancel the simulated pending item. The choice stays in this browser when local storage is available. Changing it applies to future recordings only.
+Queue was a prototype proposal. The current simulator follows the device. A reply steers the active turn or starts a follow-up in the same conversation if the turn has finished.
 
-**Release gate for Queue.** Keep Queue in the simulator until a pinned Codex version can list a native queued item, observe consumption, cancel by server ID and report if the item already started. Test exit, unload, restart and lost acknowledgments. A timer is only appropriate in the mockup.
+**Release gate for Queue.** Before shipping Queue, verify that a pinned Codex version can list a native queued item, observe consumption, cancel by server ID and report if the item already started. Test exit, unload, restart and lost acknowledgments. A timer is only appropriate in the mockup.
 
 **Keep the device quiet.** No ambient recording, wake word, spoken output, feed of logs, live token totals or scrollable diffs. Test a single optional "find this terminal" action after reliable routing. It could save more time than a fourth screen.
 
@@ -84,7 +84,7 @@ Try **Preferences** below the talk button in the simulator. Choose **Queue for n
 
 **Tuck** moves a little faster. One ear flicks at a time. Both perk up when you speak and flatten when the connection drops. A brief wag gives away his excitement. When he needs an answer, he shows you the pink pads of one paw.
 
-In the [simulator](simulator.html), switch between **Thinking**, **Working** and **Waiting**. Pause motion to compare their silhouettes. On the board, cover the captions and check whether someone at desk distance can tell which state needs a reply. Repeat with the punctuation hidden.
+In the [simulator](simulator.html), open **Playground** and switch between **Thinking**, **Working** and **Waiting**. Pause motion to compare their silhouettes. On the board, cover the captions and check whether someone at desk distance can tell which state needs a reply. Repeat with the punctuation hidden.
 
 | State | Primary cue without text | Timing to try on hardware |
 | --- | --- | --- |
