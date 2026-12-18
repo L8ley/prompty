@@ -65,6 +65,8 @@ struct DeviceWindow: View {
     @Environment(\.colorScheme) private var scheme
     @State private var showingProjects = false
     @AppStorage("skippedDeviceSetup") private var skippedPairing = false
+    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
+    @State private var welcome: SetupMotion?
 
     private var needsSetup: Bool {
         projects.bundled && projects.managesHost &&
@@ -84,7 +86,8 @@ struct DeviceWindow: View {
                         .padding(.top, 6)
                     Spacer()
                     CompanionFace(host: host, preview: needsSetup || (projects.managesHost && projects.roots.isEmpty),
-                                  diameter: min(width * 0.76, 270), compact: false)
+                                  diameter: min(width * 0.76, 270), compact: false,
+                                  motion: bridge.pairedAt.map(SetupMotion.paired) ?? welcome)
                     Spacer()
                     CompanionPicker(host: host, compact: false).opacity(needsSetup ? 0 : 1)
                     Spacer()
@@ -111,6 +114,14 @@ struct DeviceWindow: View {
         .foregroundStyle(scheme == .dark ? Color(rgb: 0xfaf9f3) : Color(rgb: 0x272824))
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 754, minHeight: 510)
+        .onChange(of: needsSetup, initial: true) {
+            if needsSetup && !hasSeenWelcome {
+                welcome = .welcome(Date())
+                hasSeenWelcome = true
+            } else if !needsSetup {
+                welcome = nil
+            }
+        }
         .onChange(of: projects.speechSetup) {
             if projects.speechSetup == .ready && host.snapshot == nil { host.reconnect() }
         }
@@ -190,7 +201,8 @@ struct PromptyMenu: View {
             .padding(.horizontal, 14)
             .frame(height: 42)
             HStack(spacing: 20) {
-                CompanionFace(host: host, preview: projects.managesHost && projects.roots.isEmpty, diameter: 106, compact: true)
+                CompanionFace(host: host, preview: projects.managesHost && projects.roots.isEmpty, diameter: 106,
+                              compact: true, motion: bridge.pairedAt.map(SetupMotion.paired))
                 VStack(alignment: .leading, spacing: 6) {
                     if let item = host.selection {
                         ActivityLabel(item: item, inverted: false)

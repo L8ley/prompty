@@ -13,7 +13,8 @@ test('native controls change the shared selection and companion without deliveri
   t.after(() => rmSync(dir, { recursive: true }))
   const executable = join(dir, 'ClientTests')
   execFileSync('xcrun', [
-    'swiftc', '-warnings-as-errors', 'mac/HostClient.swift', 'mac/SpeechModel.swift', 'mac/Bluetooth/ProjectHost.swift', 'mac/HostEndpoint.swift', 'mac/Tests/ClientTests.swift', '-o', executable,
+    'swiftc', '-warnings-as-errors', '-import-objc-header', 'firmware/main/motion.h',
+    'mac/SetupMotion.swift', 'mac/HostClient.swift', 'mac/SpeechModel.swift', 'mac/Bluetooth/ProjectHost.swift', 'mac/HostEndpoint.swift', 'mac/Tests/ClientTests.swift', '-o', executable,
   ])
   const file = join(dir, 'desktop.json')
   const delivered = [], saved = []

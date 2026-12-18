@@ -1,6 +1,6 @@
 # Build the Mac installer
 
-From the repository root on macOS 14 or later, install Xcode Command Line Tools, CMake, Node.js 24 or later and [ESP-IDF 5.5.5](../../firmware/README.md). The build uses `IDF_PATH` or `~/esp/esp-idf`. The first build needs internet access. Build on the processor architecture you're distributing.
+From the repository root on macOS 14 or later, install Xcode Command Line Tools, CMake, Python 3.11 or later, Node.js 24 or later and [ESP-IDF 5.5.5](../../firmware/README.md). The build uses `IDF_PATH` or `~/esp/esp-idf`. The build installs a pinned copy of dmgbuild in a temporary Python environment. It needs internet access. Finder can stay closed. Build on the processor architecture you're distributing.
 
 ```sh
 npm ci

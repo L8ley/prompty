@@ -5,13 +5,21 @@ import CoreBluetooth
 @MainActor
 final class BluetoothBridge: NSObject, ObservableObject {
     private enum Link: Equatable {
-        case stopped(String), waitingForHost, searching, connecting, authenticating, confirming, syncing, connected
+        case stopped(String), waitingForHost, searching, connecting, authenticating, confirming
+        case syncing(newPairing: Bool), connected(pairedAt: Date?)
     }
 
     @Published private var link: Link = .stopped("Not connected")
     @Published private var savedID: UUID?
     var hasSavedDevice: Bool { savedID != nil }
-    var isConnected: Bool { link == .connected }
+    var isConnected: Bool {
+        if case .connected = link { return true }
+        return false
+    }
+    var pairedAt: Date? {
+        guard case .connected(let date) = link else { return nil }
+        return date
+    }
     var isConnecting: Bool {
         if case .stopped = link { return false }
         return !isConnected
@@ -142,7 +150,8 @@ final class BluetoothBridge: NSObject, ObservableObject {
         let key = saved?["key"] as? Data
         if savedID != nil && key == nil { throw BoardChallenge.Failure.wrongDevice }
         let ready = try challenge.verify(Data(text.utf8), pinnedKey: key)
-        if savedID == nil {
+        let newPairing = savedID == nil
+        if newPairing {
             link = .confirming
             let dialog = NSAlert()
             dialog.messageText = "Does Prompty show \(ready.code)?"
@@ -161,7 +170,7 @@ final class BluetoothBridge: NSObject, ObservableObject {
             let request = try endpoint.request(device: true)
             relay = DeviceRelay(session: session, request: request, snapshot: { [weak self] in
                 guard let self else { return }
-                if self.link != .connected { self.link = .syncing }
+                if !self.isConnected { self.link = .syncing(newPairing: newPairing) }
                 self.queue($0)
             }, failed: { [weak self] in
                 self?.stop("Host unavailable", reconnect: true)
@@ -290,8 +299,8 @@ extension BluetoothBridge: @preconcurrency CBPeripheralDelegate {
         writes.removeFirst()
         if let next = writes.first {
             device.writeValue(next, for: characteristic, type: .withResponse)
-        } else if link == .syncing {
-            link = .connected
+        } else if case .syncing(let newPairing) = link {
+            link = .connected(pairedAt: newPairing ? Date() : nil)
         }
     }
 }

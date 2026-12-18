@@ -7,7 +7,23 @@ struct ClientTests {
         while !condition() { try await Task.sleep(for: .milliseconds(20)) }
     }
 
+    static func verifySetupMotion() {
+        let start = Date()
+        let wave = SetupMotion.welcome(start)
+        let success = SetupMotion.paired(start)
+        precondition(wave.frame(at: start) == Int(IDLE.rawValue))
+        let greeting = start.addingTimeInterval(0.45)
+        precondition(wave.frame(at: greeting) == Int(sprite_index(WAITING, 200, 0, 0)))
+        precondition(success.frame(at: greeting) == Int(sprite_index(COMPLETED, 450, 0, 0)))
+        precondition(success.frame(at: start.addingTimeInterval(1)) == Int(COMPLETED.rawValue))
+        for motion in [wave, success] {
+            precondition(motion.frame(at: start.addingTimeInterval(-0.1)) == nil)
+            precondition(motion.frame(at: start.addingTimeInterval(1.5)) == nil)
+        }
+    }
+
     static func main() async throws {
+        verifySetupMotion()
         let endpoint = URL(filePath: CommandLine.arguments[1])
         guard let port = Int(CommandLine.arguments[2]) else { preconditionFailure() }
         let valid = try HostEndpoint.read(from: endpoint, port: port)
