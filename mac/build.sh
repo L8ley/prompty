@@ -12,7 +12,7 @@ cd "$root"
 
 minimum=$(plutil -extract LSMinimumSystemVersion raw mac/Info.plist)
 flags=(-swift-version 5 -O -target "$(uname -m)-apple-macos$minimum" -import-objc-header firmware/main/motion.h)
-xcrun swiftc "${flags[@]}" mac/Artwork/main.swift -o "$scratch/artwork"
+xcrun swiftc "${flags[@]}" mac/Artwork/*.swift -o "$scratch/artwork"
 "$scratch/artwork" firmware/main/companions.bin "$resources" "$scratch/Prompty.iconset"
 iconutil --convert icns "$scratch/Prompty.iconset" --output "$resources/Prompty.icns"
 
@@ -35,7 +35,7 @@ for dir in host host/agents host/speech; do
     cp "$file" "$bundle/$dir/"
   done
 done
-cp web/*.{html,css,js} "$bundle/web/"
+cp web/*.{html,css,js} web/prompty.png "$bundle/web/"
 cp node_modules/ws/{LICENSE,package.json,*.js,*.mjs} "$bundle/node_modules/ws/"
 cp node_modules/ws/lib/*.js "$bundle/node_modules/ws/lib/"
 if [[ ${2:-} == --distribution ]]; then

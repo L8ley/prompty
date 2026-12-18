@@ -11,6 +11,7 @@ on:
       - simulator.html
       - web/companion.js
       - web/style.css
+      - web/prompty.png
   workflow_dispatch:
 
 permissions:

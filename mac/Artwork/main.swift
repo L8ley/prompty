@@ -36,35 +36,10 @@ func render(_ index: Int) throws -> CGImage {
     }
 }
 
-func writePNG(_ image: CGImage, to file: URL) throws {
-    guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-    else { throw CocoaError(.fileWriteUnknown) }
-    try png.write(to: file)
-}
-
 for index in 0..<count {
     try autoreleasepool {
         try writePNG(render(index), to: output.appending(path: "pose-\(index).png"))
     }
 }
 
-let pip = try render(Int(IDLE.rawValue))
-for size in [16, 32, 128, 256, 512] {
-    for scale in [1, 2] {
-        let pixels = size * scale
-        guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { throw CocoaError(.fileWriteUnknown) }
-        let ratio = CGFloat(pixels) / CGFloat(width)
-        context.scaleBy(x: ratio, y: ratio)
-        let bounds = CGRect(x: 28, y: 28, width: width - 56, height: width - 56)
-        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 78, cornerHeight: 78, transform: nil))
-        context.clip()
-        context.fill(bounds)
-        context.interpolationQuality = .high
-        context.draw(pip, in: CGRect(x: 0, y: (width - height) / 2, width: width, height: height))
-        guard let image = context.makeImage() else { throw CocoaError(.fileWriteUnknown) }
-        let suffix = scale == 2 ? "@2x" : ""
-        try writePNG(image, to: icons.appending(path: "icon_\(size)x\(size)\(suffix).png"))
-    }
-}
+try writeIconSet(to: icons, render: appIcon)

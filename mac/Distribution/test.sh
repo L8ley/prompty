@@ -14,6 +14,8 @@ host="$resources/PromptyHost"
 [[ $(readlink "$volume/Applications") == /Applications ]]
 test -s "$volume/.DS_Store" || { echo "Missing Finder layout" >&2; exit 1; }
 test -s "$volume/.background.tiff" || { echo "Missing installer artwork" >&2; exit 1; }
+test -s "$volume/.VolumeIcon.icns" || { echo "Missing volume icon" >&2; exit 1; }
+test -s "$host/web/prompty.png"
 codesign --verify --deep --strict "$app"
 [[ $(plutil -extract PromptyBundledRuntime raw "$app/Contents/Info.plist") == true ]]
 for file in bootloader.bin partition-table.bin prompty.bin; do

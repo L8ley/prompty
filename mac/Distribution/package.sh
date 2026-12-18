@@ -117,15 +117,18 @@ ditto "$PROMPTY_FIRMWARE_DIR" "$resources/Firmware"
 
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
-xcrun swiftc -import-objc-header firmware/main/motion.h mac/Wordmark.swift mac/Distribution/Installer.swift -o "$scratch/artwork"
-"$scratch/artwork" "$resources" "$scratch/background.tiff"
+xcrun swiftc -import-objc-header firmware/main/motion.h mac/Wordmark.swift mac/Artwork/AppIcon.swift \
+  mac/Distribution/{Installer,VolumeIcon}.swift -o "$scratch/artwork"
+mkdir "$scratch/Volume.iconset"
+"$scratch/artwork" "$resources" "$scratch/background.tiff" "$scratch/Volume.iconset"
+iconutil --convert icns "$scratch/Volume.iconset" --output "$scratch/Volume.icns"
 
 python3 -m venv "$scratch/tools"
 "$scratch/tools/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes \
   -r mac/Distribution/requirements.txt
 dmg="$scratch/Prompty.dmg"
 "$scratch/tools/bin/dmgbuild" -s mac/Distribution/dmg.py -D app="$app" \
-  -D background="$scratch/background.tiff" Prompty "$dmg"
+  -D background="$scratch/background.tiff" -D icon="$scratch/Volume.icns" Prompty "$dmg"
 hdiutil verify -quiet "$dmg"
 if [[ $1 == --release ]]; then
   codesign --sign "$DEVELOPER_ID_APPLICATION" --timestamp "$dmg"

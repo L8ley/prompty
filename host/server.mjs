@@ -16,6 +16,7 @@ const headers = {
 }
 const assets = new Map([
   ['/', ['web/index.html', 'text/html']],
+  ['/web/prompty.png', ['web/prompty.png', 'image/png']],
   ['/web/app.js', ['web/app.js', 'text/javascript']],
   ['/web/companion.js', ['web/companion.js', 'text/javascript']],
   ['/web/style.css', ['web/style.css', 'text/css']],

@@ -75,3 +75,20 @@ test('the Mac bridge has an exclusive channel separate from authorized browser s
   t.after(() => next.close())
   await assert.rejects(request(new WebSocket('ws://' + new URL(next.url).host + '/device', bridgeToken)))
 })
+
+test('live sessions and simulator serve the same Prompty icon', async t => {
+  const server = await listen({ port: 0 })
+  t.after(() => server.close())
+  for (const page of ['/', '/simulator.html']) {
+    const response = await fetch(new URL(page, server.url))
+    const html = await response.text()
+    const icon = html.match(/<link rel="icon" href="([^"]+)"/)
+    assert.ok(icon, page)
+    assert.equal(new URL(icon[1], response.url).pathname, '/web/prompty.png')
+  }
+  const image = await fetch(new URL('/web/prompty.png', server.url))
+  assert.equal(image.status, 200)
+  assert.match(image.headers.get('content-type'), /^image\/png\b/)
+  assert.equal(Buffer.from(await image.arrayBuffer()).readUInt32BE(), 0x89504e47)
+  assert.equal((await fetch(new URL('/web/other.png', server.url))).status, 404)
+})

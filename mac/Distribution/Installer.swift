@@ -62,5 +62,6 @@ struct Installer: View {
         }
         guard let tiff = background.tiffRepresentation else { throw CocoaError(.fileWriteUnknown) }
         try tiff.write(to: destination)
+        try writeVolumeIcon(to: URL(filePath: CommandLine.arguments[3]))
     }
 }
