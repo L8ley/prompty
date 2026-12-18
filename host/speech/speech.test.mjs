@@ -25,6 +25,19 @@ function noiseBurst(sampleRate, amplitude) {
 }
 
 for (const sampleRate of [16000, 24000]) {
+  test(`700 ms of speech can preview before release at ${sampleRate} Hz`, previewTimeout, async t => {
+    const audio = sample(sampleRate)
+    const first = Promise.withResolvers()
+    const recording = speech.begin({ sampleRate, onPartial: first.resolve })
+    t.after(recording.cancel)
+    const prefixMs = 700
+    const end = sampleRate * 2 * prefixMs / 1000
+    recording.push(audio.subarray(0, end))
+    assert.match(await first.promise, /^and so\b/i)
+    recording.push(audio.subarray(end))
+    checkTranscript(await recording.finish())
+  })
+
   test(`a loud start still produces a preview and final words at ${sampleRate} Hz`, previewTimeout, async t => {
     const first = Promise.withResolvers()
     const recording = speech.begin({ sampleRate, onPartial: first.resolve })
@@ -75,6 +88,27 @@ for (const sampleRate of [16000, 24000]) {
     checkTranscript(await complete.finish())
   })
 }
+
+test('release and cancel discard queued previews without affecting the next recording', previewTimeout, async t => {
+  const sampleRate = 24000
+  const audio = sample(sampleRate)
+  const partials = []
+  const onPartial = text => partials.push(text)
+  const cancelled = speech.begin({ sampleRate, onPartial })
+  cancelled.push(audio)
+  cancelled.cancel()
+
+  const released = speech.begin({ sampleRate, onPartial })
+  released.push(audio)
+  checkTranscript(await released.finish())
+
+  const first = Promise.withResolvers()
+  const next = speech.begin({ sampleRate, onPartial: first.resolve })
+  t.after(next.cancel)
+  next.push(audio)
+  checkTranscript(await first.promise)
+  assert.deepEqual(partials, [])
+})
 
 test('speech after a full silent window produces live words and a final transcript', previewTimeout, async t => {
   const sampleRate = 24000

@@ -9,6 +9,7 @@ export const cache = process.platform === 'darwin'
   : join(homedir(), '.cache', 'prompty', 'speech')
 // A full Whisper window can omit the newest words in single-segment mode.
 const previewWindowSeconds = 15
+const firstPreviewMs = 700
 const partialIntervalMs = 850
 const workerTimeoutMs = 20000
 const unavailable = 'Speech unavailable. Run bash host/speech/setup.sh and restart the host.'
@@ -72,7 +73,8 @@ export async function createSpeech({ onError, executable = join(cache, 'prompty-
     const intervalBytes = sampleRate * 2 * partialIntervalMs / 1000
     const previewBytes = sampleRate * 2 * previewWindowSeconds
     let bytes = 0
-    let nextPartial = intervalBytes
+    let nextPartial = sampleRate * 2 * firstPreviewMs / 1000
+    let previewQueued = false
     let finishing = false
 
     function cancel() {
@@ -120,13 +122,23 @@ export async function createSpeech({ onError, executable = join(cache, 'prompty-
         throw new Error('Incomplete or oversized audio. Try again.')
       }
       bytes += chunk.copy(pcm, bytes)
-      if (!onPartial || pending || bytes < nextPartial) return
-      nextPartial = bytes + intervalBytes
-      transcribe(false).then(text => {
+      if (!onPartial || pending || previewQueued || bytes < nextPartial) return
+      // Let a release in the same batch claim the worker before a speculative preview.
+      previewQueued = true
+      setImmediate(preview)
+    }
+
+    async function preview() {
+      previewQueued = false
+      if (active !== recording || finishing) return
+      const end = bytes
+      try {
+        const text = await transcribe(false)
+        nextPartial = !text && end < intervalBytes ? intervalBytes : end + intervalBytes
         if (text && active === recording && !finishing) onPartial(text)
-      }).catch(() => {
+      } catch {
         if (active === recording) failed()
-      })
+      }
     }
 
     async function finish() {

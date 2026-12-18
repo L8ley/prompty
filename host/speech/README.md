@@ -20,6 +20,6 @@ Keep one `createSpeech()` instance open while the host needs speech and call `cl
 
 The worker announces its limit at startup. The host reads `speech.maxSeconds` and publishes `recordingLimitMs` to the board and browser. Two minutes bounds the raw audio buffer at 5,760,000 bytes at 24 kHz. Reaching the limit while holding cancels the recording.
 
-Previews cover the latest 15 seconds and can change. Send only the result of `await recording.finish()` after checking the target again. A fresh beam search uses the full recording on release. `cancel()` discards the recording immediately. A decode already in progress can finish in the worker, but its result is ignored. No captured audio is written to disk or logged.
+The first preview can appear after 700 ms of audio. If the worker needs more context, it gets another chance at the regular 850 ms mark. Previews cover the latest 15 seconds and can change. Send only the result of `await recording.finish()` after checking the target again. A fresh beam search uses the full recording on release. `cancel()` discards the recording immediately. A decode already in progress can finish in the worker, but its result is ignored. No captured audio is written to disk or logged.
 
 Speak as soon as recording starts and release when you're done. No silence is required at either end. Prompty transcribes what the microphone captured, so releasing in the middle of a word can change the message. Silence, sustained overload and low-confidence speech still prompt a retry.

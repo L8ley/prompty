@@ -1,15 +1,18 @@
 #include <whisper.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
 constexpr int deviceRate = 24000;
 constexpr int maxRecordingSeconds = 120;
 constexpr int minVoicedBlocks = 8;
+constexpr float minEarlyTokenProbability = 0.25f;
 constexpr float minRms = 0.003f;
 constexpr float peakHeadroom = 4.0f;
 constexpr int leadInMs = 500;
@@ -99,6 +102,8 @@ std::string decode(whisper_context* context, const std::vector<float>& audio, bo
     params.single_segment = !final;
     if (whisper_full(context, params, audio.data(), int(audio.size())) != 0) return "error";
 
+    const bool shortPreview = !final && audio.size() < WHISPER_SAMPLE_RATE;
+    bool tentative = false;
     std::string text;
     for (int i = 0; i < whisper_full_n_segments(context); ++i) {
         if (whisper_full_get_segment_no_speech_prob(context, i) > params.no_speech_thold) return "uncertain";
@@ -107,13 +112,20 @@ std::string decode(whisper_context* context, const std::vector<float>& audio, bo
         for (int j = 0; j < whisper_full_n_tokens(context, i); ++j) {
             const auto token = whisper_full_get_token_data(context, i, j);
             if (token.id >= whisper_token_eot(context)) continue;
+            if (shortPreview) {
+                // A confident punctuation token can follow a guess at an unfinished word.
+                std::string_view piece = whisper_full_get_token_text(context, i, j);
+                if (std::any_of(piece.begin(), piece.end(), [](unsigned char c) { return std::isalnum(c); })) {
+                    tentative = token.p < minEarlyTokenProbability;
+                }
+            }
             logProbability += token.plog;
             ++textTokens;
         }
         if (!textTokens || !(logProbability / textTokens >= params.logprob_thold)) return "uncertain";
         text += whisper_full_get_segment_text(context, i);
     }
-    if (text.empty()) return "uncertain";
+    if (text.empty() || tentative) return "uncertain";
     for (auto& c : text) if (static_cast<unsigned char>(c) < 32) c = ' ';
     return "text " + text;
 }
