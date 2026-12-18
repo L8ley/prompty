@@ -1,6 +1,6 @@
 # prompty
 
-This is the original feasibility study and proposal. The [project guide](README.md) describes the current Bluetooth LE connection, native Mac app, local Node.js host, ESP-IDF build and integration limits. The experiments below describe the prototype before implementation.
+This is the original feasibility study and proposal. The [project guide](https://l8ley.github.io/prompty/guide.html) describes the current Bluetooth LE connection, native Mac app, local Node.js host, ESP-IDF build and integration limits. The experiments below describe the prototype before implementation.
 
 ## Build the reply first
 

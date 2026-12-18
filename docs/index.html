@@ -17,6 +17,7 @@
       <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
     </svg></a>
     <nav aria-label="Main">
+      <a href="./guide.html">Guide</a>
       <a href="#controls">Controls</a>
       <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
@@ -72,12 +73,12 @@ npm ci
 npm run speech
 npm run mac
 open mac/build/Prompty.app</code></pre>
-          <p>The <a href="https://github.com/L8ley/prompty#build-the-mac-app-from-source">source build</a> downloads an English speech model. Your Mac transcribes your voice locally. Only the final text goes to your agent, which may use a cloud provider.</p>
+          <p>The <a href="./guide.html#mac">source build</a> downloads an English speech model. Your Mac transcribes your voice locally. Only the final text goes to your agent, which may use a cloud provider.</p>
         </li>
         <li>
           <h3>Choose a conversation</h3>
-          <p>In <strong>Projects</strong>, click <strong>Add Folder</strong>, choose a project and click <strong>Done</strong>. Only share folders you trust. Prompty includes subfolders and your agent keeps its usual permissions.</p>
-          <p>Start Codex CLI in that folder and leave the terminal open. Select the conversation in Prompty. Check <a href="https://github.com/L8ley/prompty#what-you-can-send">agent compatibility</a> for Codex versions that accept voice prompts and for Claude Code support.</p>
+          <p>Click <strong>Choose projects</strong> during setup or open <strong>Projects</strong> in the app. Click <strong>Add Folder</strong>, choose your project and click <strong>Done</strong>. Only share folders you trust. Prompty includes subfolders and your agent keeps its usual permissions.</p>
+          <p>Start Codex CLI in that folder and leave the terminal open. Select the conversation in Prompty. Check <a href="./guide.html#agents">agent compatibility</a> for Codex versions that accept voice prompts and for Claude Code support.</p>
         </li>
         <li>
           <h3>Prepare the display</h3>
@@ -86,7 +87,7 @@ open mac/build/Prompty.app</code></pre>
         </li>
         <li>
           <h3>Pair over Bluetooth</h3>
-          <p>Open <strong>Connect Device</strong> in Prompty and choose <strong>Pair Device</strong>. Allow Bluetooth access. Enter the six digits shown on the board in the macOS pairing prompt. Confirm the second code only if it matches on both screens.</p>
+          <p>Click <strong>Pair device</strong> during setup or open <strong>Connect Device</strong> and choose <strong>Pair Device</strong>. Allow Bluetooth access. Enter the six digits shown on the board in the macOS pairing prompt. Confirm the second code only if it matches on both screens.</p>
           <p>Check that your conversation appears on the display. Keep Prompty running and your Mac awake, unlocked and in range. Anyone holding the paired board can send prompts while the Mac is unlocked.</p>
         </li>
       </ol>
@@ -95,6 +96,7 @@ open mac/build/Prompty.app</code></pre>
       <div>
         <h2>On the display</h2>
         <p>Pip and Tuck type while your agent works. A raised hand means your agent needs you.</p>
+        <p><a href="./guide.html#voice">How voice replies work</a></p>
       </div>
       <dl>
         <dt>Switch sessions</dt>
@@ -109,8 +111,8 @@ open mac/build/Prompty.app</code></pre>
     </section>
   </main>
   <footer>
-    <a href="https://github.com/L8ley/prompty#privacy-and-limitations">Privacy and limitations</a>
-    <a href="https://github.com/L8ley/prompty#connect-the-board">Connection help</a>
+    <a href="./guide.html#privacy">Privacy and limitations</a>
+    <a href="./guide.html#pairing">Connection help</a>
   </footer>
 </body>
 </html>

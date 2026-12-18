@@ -75,7 +75,7 @@ Look for `Display ready. Touch ready.` and `Bluetooth advertising`. Exit the mon
 
 ## Pair and use
 
-Follow the [Mac pairing instructions](../README.md#connect-the-board). The board accepts one owner. On the first connection, macOS asks for the six digits on the display. Prompty asks you to compare a second code before sharing conversations. Subsequent connections use the saved Bluetooth bond and a fresh signed challenge. When monitoring a development build, look for `Authenticated Bluetooth link` and `Bluetooth session ready`.
+Follow the [Mac pairing instructions](https://l8ley.github.io/prompty/guide.html#pairing). The board accepts one owner. On the first connection, macOS asks for the six digits on the display. Prompty asks you to compare a second code before sharing conversations. Subsequent connections use the saved Bluetooth bond and a fresh signed challenge. When monitoring a development build, look for `Authenticated Bluetooth link` and `Bluetooth session ready`.
 
 - Hold a finger on the home screen to switch between Pip and Tuck. A local choice before pairing lasts until reboot or a host snapshot.
 - Swipe up for sessions. Swipe vertically to page through groups of three. Swipe down on the first page to leave. Swipe sideways on the home screen to change sessions. Tap for details. An amber point indicates another session needs attention.

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prompty | User guide</title>
+  <meta name="description" content="Set up Prompty on a Mac, pair the display, choose a coding session and send a voice reply. Check agent support and privacy before you start.">
+  <link rel="icon" href="./assets/Pip.svg">
+  <link rel="stylesheet" href="./guide.css">
+</head>
+<body>
+  <header>
+    <a class="wordmark" href="./index.html">Prompty<svg viewBox="0 0 12 12" aria-hidden="true">
+      <linearGradient id="leaf"><stop stop-color="#ff9b45"/><stop offset="1" stop-color="#f35917"/></linearGradient>
+      <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
+    </svg></a>
+    <nav aria-label="Main">
+      <a href="./index.html#setup">Setup</a>
+      <a href="./simulator.html">Simulator</a>
+      <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      </svg></a>
+    </nav>
+  </header>
+  <main class="manual">
+    <div id="contents">
+      <h1>User <em>guide</em></h1>
+      <nav aria-label="Guide sections">
+        <a href="#mac">Mac app</a>
+        <a href="#pairing">Device setup</a>
+        <a href="#projects">Conversations</a>
+        <a href="#voice">Voice and touch</a>
+        <a href="#agents">Agent support</a>
+        <a href="#terminal">Browser controls</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#development">Development</a>
+      </nav>
+    </div>
+    <div class="chapters">
+      <section id="mac">
+        <h2>Mac app</h2>
+        <p>Start with the <a href="./index.html#setup">build instructions</a> for macOS 14 or later. You'll need Xcode Command Line Tools, Node.js 24 or later, CMake and internet access for the initial downloads. Install Node where the app can find it, such as Homebrew's default bin directory.</p>
+        <h3>Building from source</h3>
+        <p><code>npm run speech</code> builds the <a href="https://github.com/L8ley/prompty/blob/main/host/speech/README.md">speech worker</a> with a C++17 compiler and downloads the English model. The locally signed app includes the host, WebSocket library and companion art. It uses that worker and your installed Node. You can move it to Applications. Rebuild with <code>npm run mac</code> after changing the host or companion art.</p>
+        <h3>Using a local disk image</h3>
+        <p>If you <a href="https://github.com/L8ley/prompty/blob/main/mac/Distribution/README.md">build a disk image</a>, drag Prompty to Applications and open the copy. This build includes Node, the speech worker and USB installation tools. Install your coding agents separately. Local disk images use ad hoc signing. Public builds require Developer ID signing and notarization.</p>
+        <p>Choose <strong>Download model</strong> if prompted. The download is about 148 MB. Prompty verifies it before use. If macOS clears the cache, the app offers the download again.</p>
+      </section>
+      <section id="pairing">
+        <h2>Device setup</h2>
+        <p>Check the board marking for the standard Waveshare ESP32-S3-Touch-AMOLED-1.75. The 1.75C is untested. If Prompty is already running on the display, skip to <a href="#bluetooth">Bluetooth pairing</a>.</p>
+        <h3>Install firmware</h3>
+        <p>For a source build, follow the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md">firmware guide</a> to build with ESP-IDF 5.5.5, back up the board and verify its flash layout.</p>
+        <p>For the packaged app, connect a USB data cable and close serial monitors. In Settings, choose <strong>Install or update firmware via USB</strong>. Select the board's port. <strong>Check &amp; Back Up</strong> restarts the board and saves a private 16 MB copy in <code>~/Library/Application Support/Prompty/Firmware Backups</code>. The backup can contain credentials.</p>
+        <p>Confirm installation separately. On a compatible board, Prompty replaces only the app and preserves pairing. On a blank board it also installs the bootloader and partition table. The installer stops on protected or incompatible boards. Keep USB connected through verification. If you cancel after backup, release BOOT and press RESET.</p>
+        <h3 id="bluetooth">Bluetooth pairing</h3>
+        <p>Choose <strong>Pair device</strong> during setup or <strong>Connect Device</strong> and then <strong>Pair Device</strong> in the main window. Allow Bluetooth access. Enter the six digits on the board when macOS asks. Confirm the second code only if it matches on both screens.</p>
+        <p>Check that the selected conversation appears on the display. Prompty reconnects over Bluetooth LE even when you switch Wi-Fi networks. Keep your Mac awake, unlocked and in range. Your agent may need internet access.</p>
+        <h3>Disconnect or change Macs</h3>
+        <p>Choose <strong>Disconnect</strong> to stop reconnecting. If you lose the board, choose <strong>Forget Device</strong> and forget it in macOS Bluetooth settings too. Before pairing to another Mac, also <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md#reset-pairing">clear the board's bond over USB</a>.</p>
+      </section>
+      <section id="projects">
+        <h2>Conversations</h2>
+        <p>Click <strong>Choose projects</strong> during setup or open <strong>Projects</strong> in the main window. Click <strong>Add Folder</strong> and then <strong>Done</strong>. Sharing your first folder starts the local host. Share only trusted folders. Subfolders are included and agents keep their existing permissions, which can extend outside the folder.</p>
+        <p>Start Codex in the shared folder and leave the terminal open. Prompty shows up to 12 sessions and never resumes an unloaded conversation. Search by title, project, agent, status or six-character code. The window, menu bar and board share the same selection and companion.</p>
+        <p>Use <strong>Shared projects</strong> in the menu bar to switch folders on or off. A folder stays visible if its parent is shared. Use the minus button in Projects to remove a saved folder. Changes to shared paths restart the host and interrupt any recording.</p>
+        <p>Keep the app running for Bluetooth. You can close the window. Click the P in the menu bar and then the Prompty wordmark to reopen it. Quitting stops the host the app started.</p>
+      </section>
+      <section id="voice">
+        <h2>Voice and touch</h2>
+        <p>Tap to wake the display. Swipe sideways to switch conversations or up for the list. Tap the face for details. Hold the face to switch between Pip and Tuck.</p>
+        <img class="expressions" src="./assets/expressions.webp" width="1200" height="380" alt="Pip typing, Tuck raising a paw and Pip thinking">
+        <p>The laptop stays open while Codex works or waits for a command to finish. A raised hand means it needs your attention. Thought bubbles appear during transcription or a session switch.</p>
+        <h3>Sending a reply</h3>
+        <p>Check the conversation, then hold <strong>BOOT</strong> and speak. Prompty keeps the conversation you selected when you pressed the button. Live captions follow the last 15 seconds and can change. Release to send. Your Mac transcribes the full recording and sends the final text to that conversation. You don't need to pause first.</p>
+        <p>Tap the display while holding BOOT to discard the recording. Reaching two minutes also cancels it. Leave BOOT released during reset.</p>
+        <p>Codex steers the active turn or starts a follow-up when idle, even if a reply finished or a new turn began while you spoke. Queue is available only in the <a href="./simulator.html">simulator</a>.</p>
+        <p><strong>Sent</strong> means Codex accepted your message. It may still be waiting on an approval. Speech cannot grant permission. If a receipt is missing, check the terminal before trying again. Prompty never retries a prompt automatically.</p>
+      </section>
+      <section id="agents">
+        <h2>Agent support</h2>
+        <dl>
+          <dt>Codex CLI</dt>
+          <dd>Prompty discovers loaded local conversations on the shared daemon. Voice replies and steering require a verified connection to version 0.178.0 or 0.179.0. Other readable versions are view-only.</dd>
+          <dt>Claude Code</dt>
+          <dd>Prompty shows session status automatically. An <a href="https://github.com/L8ley/prompty/blob/main/host/agents/README.md#optional-local-channel-test">optional development channel</a> can forward idle follow-ups. Claude does not return a delivery receipt.</dd>
+          <dt>Codex desktop</dt>
+          <dd>Only sessions reachable through the same supported daemon and eligible for direct input can receive prompts. Standalone desktop control is unverified.</dd>
+          <dt>Claude desktop</dt>
+          <dd>No direct integration.</dd>
+        </dl>
+        <p>You can answer a short plain-text Codex question with a regular follow-up. Structured questions and approvals stay on the computer.</p>
+      </section>
+      <section id="terminal">
+        <h2>Browser controls</h2>
+        <p>To use a browser with real sessions, start the host in Terminal before opening the Mac app. Run this in the repository after speech setup.</p>
+        <pre><code>npm start -- --root .</code></pre>
+        <p>Open the private link printed by the host. Restarting changes the link. Repeat <code>--root /path/to/project</code> for other folders. For typed input without the speech worker, run <code>npm start -- --root . --text-only</code>.</p>
+        <p>Hold Space outside the text field or hold the microphone button. Allow microphone access and speak when <strong>Listening</strong> appears. Escape cancels. Press Enter to send typed text or Shift+Enter for a new line.</p>
+        <p>When you start the host in Terminal, the Mac app shows a read-only project list. It can switch conversations and companions. Use the browser or paired device for prompts. Bluetooth requires the Mac app. On Linux, the screen lock check requires a graphical session with working <code>loginctl</code> reporting. This path is unverified.</p>
+        <p>For a practice run, open <a href="./simulator.html">the simulator</a> or open <code>simulator.html</code> offline. It uses sample sessions and never sends prompts.</p>
+      </section>
+      <section id="privacy">
+        <h2>Privacy</h2>
+        <h3>Voice and history</h3>
+        <p>The board sends numbered 20 ms IMA ADPCM frames over encrypted Bluetooth. Your Mac decodes the audio to PCM and runs whisper.cpp in memory. Only the final transcript goes to the agent. It enters the conversation history and the agent may use a cloud provider.</p>
+        <p>Recognition can miss a negation or a code identifier. Check important messages in the terminal. Test the microphone, range, display and battery on your hardware before relying on it away from your desk.</p>
+        <h3>Access to sessions</h3>
+        <p>The Mac checks a signature against the board key saved during pairing before sharing labels and short previews. Anyone holding the paired device can send prompts while the Mac is unlocked. Locking clears the session list on the next check.</p>
+        <p>The host listens only on <code>127.0.0.1:7331</code>. Keep the browser link and <code>~/.prompty/desktop.json</code> private. They grant control over shared sessions.</p>
+        <h3>Local storage</h3>
+        <p>Host preferences live in <code>~/.prompty</code>. The app stores shared paths and the paired board's public key in macOS preferences. The board stores its bond and private key in unencrypted flash. Protect the hardware and backups. Unpairing does not erase old flash sectors securely.</p>
+      </section>
+      <section id="development">
+        <h2>Development</h2>
+        <p>Run these checks at the repository root after speech setup. Use macOS for the native tests and a supported Codex CLI on your path for the integration test.</p>
+        <pre><code>npm run check
+npm run test:mac
+npm run test:codex
+node host/speech/benchmark.mjs</code></pre>
+        <p>The Codex test uses a temporary home, a real app server, a simulated board and a scripted local model. It leaves personal conversations alone.</p>
+        <p>Before updating firmware, run <code>npm run speech</code> and restart the host so both clients receive the recording limit. The <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md">firmware guide</a> covers native and physical checks.</p>
+        <p>Try the first paired test in a disposable project. Start dictating while Codex works and release after its reply finishes. Verify one message in that terminal. Try cancelling a recording, then test with the Mac locked. Neither should send a message.</p>
+        <p>Explore the <a href="https://github.com/L8ley/prompty/blob/main/direction.md">original design proposal</a> and <a href="https://github.com/L8ley/prompty/blob/main/studies.png">companion studies</a>.</p>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <a href="#contents">Back to contents</a>
+    <a href="https://github.com/L8ley/prompty/blob/main/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

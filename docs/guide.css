@@ -158,4 +158,56 @@ footer { padding: 30px 0 42px; border-top: 1px solid var(--rule); flex-wrap: wra
 @media (max-width: 410px) {
   pre { padding-inline: 12px; font-size: clamp(12px, 3.7vw, 13px) }
   .actions { font-size: 14px; gap: 16px }
+  header { gap: 10px }
+  header nav { gap: 12px }
+  header nav svg { display: none }
+  .wordmark { font-size: 29px }
+}
+
+.manual {
+  display: grid;
+  grid-template-columns: 28% minmax(0, 66ch);
+  gap: 10%;
+  align-items: start;
+  padding: clamp(48px, 6vw, 90px) 0;
+}
+#contents { position: sticky; top: 42px }
+#contents h1 { font-size: clamp(44px, 5vw, 66px) }
+#contents nav {
+  display: grid;
+  gap: 0;
+  margin-top: 32px;
+  scroll-target-group: auto;
+}
+#contents a {
+  width: fit-content;
+  padding: 8px 0;
+  color: #66645c;
+  text-decoration: none;
+}
+#contents a:hover, #contents a:focus-visible { color: #994617; text-decoration: underline }
+#contents a:target-current { color: #994617; text-decoration: underline }
+.chapters { overflow-wrap: anywhere }
+.chapters section, .chapters h3, #contents { scroll-margin-top: 36px }
+.chapters section + section {
+  margin-top: 54px;
+  padding-top: 48px;
+  border-top: 1px solid var(--rule);
+}
+.chapters h2 { font-size: clamp(38px, 4.1vw, 54px); margin-bottom: 22px }
+.chapters h3 { display: block; margin-top: 32px; font-size: 28px }
+.chapters p, .chapters dd { line-height: 1.65; color: #4b4942 }
+.chapters code { font: .88em/1.5 Menlo, monospace }
+.chapters pre code { font: inherit }
+.expressions { display: block; width: 100%; height: auto; margin: 24px 0 18px }
+@media (max-width: 760px), (max-height: 580px) {
+  #contents { position: static }
+}
+@media (max-width: 760px) {
+  .manual { grid-template-columns: 100%; gap: 30px; padding: 36px 0 52px }
+  #contents nav { grid-template-columns: 1fr 1fr; margin-top: 18px; column-gap: 12px; font-size: 15px }
+  #contents a { padding: 9px 0 }
+  .chapters section, .chapters section + section { border-top: 1px solid var(--rule); padding-top: 34px }
+  .chapters section + section { margin-top: 36px }
+  .chapters h2 { margin-bottom: 15px }
 }
