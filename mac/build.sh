@@ -16,6 +16,24 @@ xcrun swiftc "${flags[@]}" mac/Artwork/*.swift -o "$scratch/artwork"
 "$scratch/artwork" firmware/main/companions.bin "$resources" "$scratch/Prompty.iconset"
 iconutil --convert icns "$scratch/Prompty.iconset" --output "$resources/Prompty.icns"
 
+cp mac/Info.plist "$app/Contents/"
+sdk=$(xcrun --sdk macosx --show-sdk-version)
+if (( ${sdk%%.*} >= 26 )) && xcrun --find actool >/dev/null 2>&1; then
+  # Keep the hand-tuned small ICNS sizes instead of actool's flattened icon.
+  xcrun actool mac/Artwork/Dial.icon --app-icon Dial --platform macosx --target-device mac \
+    --minimum-deployment-target "$minimum" --compile "$scratch" --output-partial-info-plist "$scratch/icon.plist" \
+    --output-format human-readable-text --warnings --notices
+  cp "$scratch/Assets.car" "$resources/"
+  icon=$(plutil -extract CFBundleIconName raw "$scratch/icon.plist")
+  plutil -insert CFBundleIconName -string "$icon" "$app/Contents/Info.plist"
+elif [[ ${2:-} == --distribution ]]; then
+  echo "Select Xcode 26 or later to package the layered app icon." >&2
+  exit 1
+else
+  rm -f "$resources/Assets.car"
+  echo "Using the classic app icon. Select Xcode 26 or later for the layered icon." >&2
+fi
+
 if [[ ${2:-} == --distribution && -n ${SPARKLE_FRAMEWORK:-} ]]; then
   flags+=(-F "$(dirname "$SPARKLE_FRAMEWORK")" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
 fi
@@ -23,7 +41,6 @@ xcrun swiftc "${flags[@]}" mac/*.swift mac/Bluetooth/*.swift -o "$app/Contents/M
 mkdir -p "$resources/Licenses"
 cp LICENSE THIRD_PARTY_NOTICES.md mac/Distribution/Notices/speech.txt "$resources/Licenses/"
 cp mac/Artwork/*.svg "$resources/"
-cp mac/Info.plist "$app/Contents/"
 version=$(plutil -extract version raw package.json)
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 mkdir -p "$bundle"/{host/{agents,speech},web,node_modules/ws/lib}
@@ -44,4 +61,6 @@ if [[ ${2:-} == --distribution ]]; then
 fi
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
+# In-place builds otherwise keep the previous icon in the macOS icon cache.
+touch "$app"
 echo "$app"

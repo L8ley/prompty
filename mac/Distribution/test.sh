@@ -15,7 +15,15 @@ host="$resources/PromptyHost"
 test -s "$volume/.DS_Store" || { echo "Missing Finder layout" >&2; exit 1; }
 test -s "$volume/.background.tiff" || { echo "Missing installer artwork" >&2; exit 1; }
 test -s "$volume/.VolumeIcon.icns" || { echo "Missing volume icon" >&2; exit 1; }
-test -s "$host/web/prompty.png"
+test -s "$resources/$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
+icon=$(plutil -extract CFBundleIconName raw "$app/Contents/Info.plist")
+xcrun assetutil --info "$resources/Assets.car" | node -e '
+  const assets = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  if (!assets.some(asset => asset.AssetType === "IconImageStack" && asset.Name === process.argv[1])) {
+    throw Error("Missing layered app icon")
+  }
+' "$icon"
+cmp mac/Artwork/Dial/32.png "$host/web/prompty.png"
 codesign --verify --deep --strict "$app"
 [[ $(plutil -extract PromptyBundledRuntime raw "$app/Contents/Info.plist") == true ]]
 for file in bootloader.bin partition-table.bin prompty.bin; do

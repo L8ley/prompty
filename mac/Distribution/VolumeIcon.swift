@@ -1,7 +1,7 @@
 import SwiftUI
 
 private struct VolumeIcon: View {
-    let pip: CGImage
+    let dial: CGImage
 
     var body: some View {
         ZStack {
@@ -16,9 +16,9 @@ private struct VolumeIcon: View {
                 .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).stroke(.white.opacity(0.6), lineWidth: 6))
                 .frame(width: 824, height: 716)
                 .offset(y: -62)
-            Image(decorative: pip, scale: 1)
+            Image(decorative: dial, scale: 1)
                 .resizable()
-                .frame(width: 690, height: 630)
+                .frame(width: 650, height: 650)
                 .shadow(color: .black.opacity(0.22), radius: 10, y: 8)
                 .offset(y: -62)
             Capsule().fill(Color(rgb: 0x73f5de))
@@ -31,7 +31,7 @@ private struct VolumeIcon: View {
 
 @MainActor func writeVolumeIcon(to destination: URL) throws {
     try writeIconSet(to: destination) { pixels in
-        let renderer = ImageRenderer(content: VolumeIcon(pip: try appIcon(pixels: pixels)))
+        let renderer = ImageRenderer(content: VolumeIcon(dial: try appIcon(pixels: pixels)))
         renderer.scale = CGFloat(pixels) / 1024
         guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
         return image
