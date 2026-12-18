@@ -1,0 +1,20 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Prompty</title>
+        <sparkle:bundleIdentifier>com.l8ley.Prompty</sparkle:bundleIdentifier>
+        <item>
+            <title>0.1.0</title>
+            <pubDate>Fri, 18 Dec 2026 03:49:35 -0500</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg" length="50348262" type="application/octet-stream" sparkle:edSignature="xrSu6XjWJTalhDm9tdSGakCaWqQL4CTG1GkCzlyA77ArBju2F9vy5MGgZxl3Wqvm6Xzkt3QNsDCzTbnBGs7bCw=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: d8FtpyFhNPAH1w1jDtZW1lX5qcm/swzfJqg4JVLZf85ebVcq2EW1yhHbmmkUSstOCPYOo9ANNUTOPnoegCJNBg==
+length: 1196
+-->

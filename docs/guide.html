@@ -42,12 +42,19 @@
     <div class="chapters">
       <section id="mac">
         <h2>Mac app</h2>
-        <p>Start with the <a href="./index.html#setup">build instructions</a> for macOS 14 or later. You'll need Xcode Command Line Tools, Node.js 24 or later, CMake and internet access for the initial downloads. Install Node where the app can find it, such as Homebrew's default bin directory.</p>
-        <h3>Building from source</h3>
-        <p><code>npm run speech</code> builds the <a href="https://github.com/L8ley/prompty/blob/main/host/speech/README.md">speech worker</a> with a C++17 compiler and downloads the English model. The locally signed app includes the host, WebSocket library and companion art. It uses that worker and your installed Node. You can move it to Applications. Rebuild with <code>npm run mac</code> after changing the host or companion art.</p>
-        <h3>Using a local disk image</h3>
-        <p>If you <a href="https://github.com/L8ley/prompty/blob/main/mac/Distribution/README.md">build a disk image</a>, drag Prompty to Applications and open the copy. This build includes Node, the speech worker and device firmware. Install your coding agents separately. Local disk images use ad hoc signing. Public builds require Developer ID signing and notarization.</p>
+        <p><a href="https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg">Download Prompty for Apple silicon</a> on macOS 14 or later. Open the disk image, drag Prompty to Applications and open it there. The signed and notarized download includes Node, the speech worker and device firmware. Install your coding agent separately.</p>
         <p>Choose <strong>Download model</strong> if prompted. The download is about 148 MB. Prompty verifies it before use. If macOS clears the cache, the app offers the download again.</p>
+        <p>Choose <strong>Check for Updates</strong> in the Prompty menu to update the Mac app. Firmware installation always requires a separate confirmation over USB.</p>
+        <h3 id="source">Building from source</h3>
+        <p>Install Xcode Command Line Tools, Node.js 24 or later and CMake. Install Node where the app can find it, such as Homebrew's default bin directory. Run these commands in Terminal.</p>
+        <pre><code>git clone \
+  https://github.com/L8ley/prompty
+cd prompty
+npm ci
+npm run speech
+npm run mac
+open mac/build/Prompty.app</code></pre>
+        <p>The source build uses your installed Node and the <a href="https://github.com/L8ley/prompty/blob/main/host/speech/README.md">speech worker</a> built by <code>npm run speech</code>. Rebuild with <code>npm run mac</code> after changing the host or companion art. To include firmware and the speech worker in the app, <a href="https://github.com/L8ley/prompty/blob/main/mac/Distribution/README.md">build a disk image</a>.</p>
       </section>
       <section id="pairing">
         <h2>Device setup</h2>

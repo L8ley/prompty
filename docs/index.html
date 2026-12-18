@@ -63,20 +63,13 @@
     <section id="setup" class="guide">
       <div>
         <h2>Getting started</h2>
-        <p>Build Prompty from source on your Mac. A signed disk image isn't available on <a href="https://github.com/L8ley/prompty/releases">GitHub Releases</a> yet.</p>
+        <p><a href="https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg">Download Prompty for Mac</a> for Apple silicon on macOS 14 or later. You can also <a href="./guide.html#source">build from source</a>.</p>
       </div>
       <ol>
         <li>
-          <h3>Build the Mac app</h3>
-          <p>You'll need macOS 14 or later, Xcode Command Line Tools, Node.js 24 or later and CMake. Open Terminal and run these commands.</p>
-          <pre><code>git clone \
-  https://github.com/L8ley/prompty
-cd prompty
-npm ci
-npm run speech
-npm run mac
-open mac/build/Prompty.app</code></pre>
-          <p>The <a href="./guide.html#mac">source build</a> downloads an English speech model. Your Mac transcribes your voice locally. Only the final text goes to your agent, which may use a cloud provider.</p>
+          <h3>Install the Mac app</h3>
+          <p>Open the disk image, drag Prompty to Applications and eject the disk image. Launch Prompty from Applications and choose <strong>Download model</strong>. Install your coding agent separately.</p>
+          <p>Your Mac transcribes English locally. Only the final text goes to your agent, which may use a cloud provider.</p>
         </li>
         <li>
           <h3>Choose a conversation</h3>
@@ -86,7 +79,7 @@ open mac/build/Prompty.app</code></pre>
         <li>
           <h3>Prepare the display</h3>
           <p>Check the board marking for the standard Waveshare <a href="https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75">ESP32-S3-Touch-AMOLED-1.75</a>. The 1.75C is untested. The enclosure shown above is a design study.</p>
-          <p>If the board isn't running Prompty, connect it with a USB data cable. Follow the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md">firmware guide</a> to build with ESP-IDF 5.5.5, back up the board and check its flash layout before installing.</p>
+          <p>If the board isn't running Prompty, connect a USB data cable and choose <strong>Install or update firmware via USB</strong> in the downloaded app. Follow the <a href="./guide.html#pairing">device setup guide</a> to check and back up the board before installing.</p>
         </li>
         <li>
           <h3>Pair over Bluetooth</h3>
