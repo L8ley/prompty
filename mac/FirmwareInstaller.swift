@@ -3,6 +3,7 @@ import SwiftUI
 struct FirmwareInstaller: View {
     private enum Step {
         case select
+        case preparing
         case checking
         case ready(FirmwarePlan)
         case writing
@@ -20,10 +21,11 @@ struct FirmwareInstaller: View {
     @State private var selected: FirmwarePort?
     @State private var confirmed = false
     @State private var backup: URL?
+    @State private var inspection: Task<Void, Never>?
 
     private var running: Bool {
         switch step {
-        case .checking, .writing: true
+        case .preparing, .checking, .writing: true
         default: false
         }
     }
@@ -34,6 +36,7 @@ struct FirmwareInstaller: View {
             switch step {
             case .select:
                 Text("Connect the board with a USB data cable and close any serial monitors. Checking it restarts the board and saves a private backup on this Mac.")
+                Text("The first check downloads and verifies Espressif's USB tool. It needs an internet connection.").foregroundStyle(.secondary)
                 HStack {
                     if ports.isEmpty {
                         Text("No Espressif USB devices found.").foregroundStyle(.secondary)
@@ -52,6 +55,8 @@ struct FirmwareInstaller: View {
                 Toggle("I checked the board marking. It's the standard Waveshare ESP32-S3-Touch-AMOLED-1.75.", isOn: $confirmed)
                     .disabled(selected == nil)
                 Text("The 1.75C is unsupported.").font(.callout).foregroundStyle(.secondary)
+            case .preparing:
+                ProgressView("Preparing Espressif's USB tool…")
             case .checking:
                 ProgressView("Checking the board and backing up 16 MB…")
             case .ready(let plan):
@@ -92,6 +97,8 @@ struct FirmwareInstaller: View {
                 Spacer()
                 if case .finished = step {
                     Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                } else if case .preparing = step {
+                    Button("Cancel") { inspection?.cancel() }.keyboardShortcut(.cancelAction)
                 } else {
                     Button("Cancel") { dismiss() }.disabled(running).keyboardShortcut(.cancelAction)
                 }
@@ -131,16 +138,24 @@ struct FirmwareInstaller: View {
             step = .failed("Another firmware installation is in progress.")
             return
         }
-        step = .checking
+        step = .preparing
         Self.isBusy = true
-        Task {
-            defer { Self.isBusy = false }
+        inspection = Task {
+            defer {
+                inspection = nil
+                Self.isBusy = false
+            }
             do {
+                let tool = try await ESPTool.prepare()
+                try Task.checkCancellation()
+                step = .checking
                 let plan = try await Task.detached {
-                    try FirmwarePayload.bundled.inspect(port: port, backups: Self.backups)
+                    try FirmwarePayload.bundled.inspect(port: port, tool: tool, backups: Self.backups)
                 }.value
                 backup = plan.backup
                 step = .ready(plan)
+            } catch where Task.isCancelled {
+                dismiss()
             } catch {
                 step = .failed(error.localizedDescription)
             }

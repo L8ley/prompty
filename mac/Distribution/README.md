@@ -18,13 +18,13 @@ npm run test:mac
 npm run test:dmg
 ```
 
-The disk image check mounts the image read only and uses the downloaded model and public audio sample to exercise the bundled engine. It runs the USB tool's version command. It never flashes a device. To exercise the simulated USB tests with packaged images, run `PROMPTY_FIRMWARE_DIR="$PWD/mac/build/distribution/Prompty.app/Contents/Resources/Firmware" npm run test:mac`.
+The disk image check mounts the image read only and uses the downloaded model and public audio sample to exercise the bundled engine. It checks that the firmware and notices are present and that the image excludes esptool. It never flashes a device. To exercise the simulated USB tests with packaged images, run `PROMPTY_FIRMWARE_DIR="$PWD/mac/build/distribution/Prompty.app/Contents/Resources/Firmware" npm run test:mac`.
 
 Before publishing, try the copied app on a fresh Mac account. Verify model download, cancellation and retry, folder selection, Bluetooth pairing, and a voice prompt in a disposable conversation. On a test board, back up the flash, confirm the displayed target version, update and verify automatic reconnection with the original pairing. Keep the USB cable connected through verification.
 
 ## Sign a public release
 
-First check [third-party notices](../../THIRD_PARTY_NOTICES.md#usb-installer). Hold binary releases until you can provide the complete sources and notices for the bundled esptool and its dependencies.
+Review the [third-party notices](../../THIRD_PARTY_NOTICES.md) before release. The first USB check downloads esptool directly from Espressif. Prompty pins the archive and executable SHA-256 digests for each architecture in [ESPTool.swift](../ESPTool.swift). It checks Espressif's Developer ID signature on setup and rechecks the executable digest before every USB command. To test first use, start with an empty `~/Library/Caches/Prompty/usb` on a test account. Verify that a second check works offline.
 
 Use a Mac with Apple's Developer ID Application certificate and private key in Keychain. Configure an [Apple notarytool profile](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) and a separate [Sparkle signing key](https://sparkle-project.org/documentation/). Use a different feed URL for each architecture. Keep the same app identifier and signing keys between releases.
 
@@ -60,7 +60,7 @@ The release command submits the signed image to Apple's notary service, staples 
 
 Use a new package version for each release. The feed points at the GitHub repository in `package.json`. Forks should change both `repository` and `homepage`, use their own app identifier and create their own keys.
 
-1. Create a draft GitHub Release for the exact commit you built. Tag it `v` followed by the package version. Attach the versioned `Prompty-<build>-<architecture>.dmg` for each supported architecture and the corresponding third-party sources. The firmware is inside the disk image.
+1. Create a draft GitHub Release for the exact commit you built. Tag it `v` followed by the package version. Attach the versioned `Prompty-<build>-<architecture>.dmg` for each supported architecture. The firmware is inside the disk image.
 2. After testing, publish the release. Download the URL in each generated feed and compare the file with the tested image. Keep earlier images available for clients with cached feeds.
 3. Copy each signed `appcast.xml` unchanged to `docs/updates/arm64/` or `docs/updates/x86_64/`. Merge the feeds into `main`. With GitHub Actions as the Pages source, [the Pages workflow](../../.github/workflows/pages.yml) publishes them alongside the guide. Verify that the public XML matches the signed bytes. Test the upgrade on a previous signed build before announcing it.
 

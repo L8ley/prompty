@@ -43,7 +43,7 @@
         <h3>Building from source</h3>
         <p><code>npm run speech</code> builds the <a href="https://github.com/L8ley/prompty/blob/main/host/speech/README.md">speech worker</a> with a C++17 compiler and downloads the English model. The locally signed app includes the host, WebSocket library and companion art. It uses that worker and your installed Node. You can move it to Applications. Rebuild with <code>npm run mac</code> after changing the host or companion art.</p>
         <h3>Using a local disk image</h3>
-        <p>If you <a href="https://github.com/L8ley/prompty/blob/main/mac/Distribution/README.md">build a disk image</a>, drag Prompty to Applications and open the copy. This build includes Node, the speech worker and USB installation tools. Install your coding agents separately. Local disk images use ad hoc signing. Public builds require Developer ID signing and notarization.</p>
+        <p>If you <a href="https://github.com/L8ley/prompty/blob/main/mac/Distribution/README.md">build a disk image</a>, drag Prompty to Applications and open the copy. This build includes Node, the speech worker and device firmware. Install your coding agents separately. Local disk images use ad hoc signing. Public builds require Developer ID signing and notarization.</p>
         <p>Choose <strong>Download model</strong> if prompted. The download is about 148 MB. Prompty verifies it before use. If macOS clears the cache, the app offers the download again.</p>
       </section>
       <section id="pairing">
@@ -51,7 +51,9 @@
         <p>Check the board marking for the standard Waveshare ESP32-S3-Touch-AMOLED-1.75. The 1.75C is untested. If Prompty is already running on the display, skip to <a href="#bluetooth">Bluetooth pairing</a>.</p>
         <h3>Install firmware</h3>
         <p>For a source build, follow the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md">firmware guide</a> to build with ESP-IDF 5.5.5, back up the board and verify its flash layout.</p>
-        <p>For the packaged app, connect a USB data cable and close serial monitors. In Settings, choose <strong>Install or update firmware via USB</strong>. Select the board's port. <strong>Check &amp; Back Up</strong> restarts the board and saves a private 16 MB copy in <code>~/Library/Application Support/Prompty/Firmware Backups</code>. The backup can contain credentials.</p>
+        <p>For the packaged app, connect a USB data cable and close serial monitors. In Settings, choose <strong>Install or update firmware via USB</strong>. Select the board's port.</p>
+        <p>The first time you choose <strong>Check &amp; Back Up</strong>, Prompty downloads about 63 MB from Espressif's GitHub release. It verifies the download and Espressif's signature before contacting the board. Later checks work offline while the tool stays in the cache.</p>
+        <p>Checking restarts the board and saves a private 16 MB copy in <code>~/Library/Application Support/Prompty/Firmware Backups</code>. The backup can contain credentials.</p>
         <p>Confirm installation separately. On a compatible board, Prompty replaces only the app and preserves pairing. On a blank board it also installs the bootloader and partition table. The installer stops on protected or incompatible boards. Keep USB connected through verification. If you cancel after backup, release BOOT and press RESET.</p>
         <h3 id="bluetooth">Bluetooth pairing</h3>
         <p>Choose <strong>Pair device</strong> during setup or <strong>Connect Device</strong> and then <strong>Pair Device</strong> in the main window. Allow Bluetooth access. Enter the six digits on the board when macOS asks. Confirm the second code only if it matches on both screens.</p>

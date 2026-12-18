@@ -105,15 +105,15 @@ minimum=$(plutil -extract LSMinimumSystemVersion raw "$plist")
 bash host/speech/setup.sh --worker-only "$speech" "$minimum"
 install -m 755 "$speech/build/prompty-speech" "$helpers/prompty-speech"
 install -m 644 "$speech/whisper.cpp-LICENSE" "$licenses/whisper.cpp-LICENSE"
+if LC_ALL=C grep -aFq "$HOME/" "$helpers/prompty-speech"; then
+  echo "The speech worker contains a private build path." >&2
+  exit 1
+fi
 "${sign[@]}" "$helpers/prompty-speech"
 
 source mac/Distribution/firmware.sh
 prepare_firmware "$scratch"
 ditto "$PROMPTY_FIRMWARE_DIR" "$resources/Firmware"
-# esptool unpacks libraries signed by Espressif and must retain the same team ID.
-install -m 755 "$PROMPTY_ESPTOOL" "$helpers/esptool"
-codesign --verify --strict "$helpers/esptool"
-"$helpers/esptool" version
 
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"

@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(prompty_speech LANGUAGES C CXX)
+if(APPLE)
+  add_compile_options("-ffile-prefix-map=${WHISPER_SOURCE}=whisper.cpp" "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=host/speech")
+endif()
 add_subdirectory("${WHISPER_SOURCE}" whisper EXCLUDE_FROM_ALL)
 add_executable(prompty-speech worker.cpp)
 target_compile_features(prompty-speech PRIVATE cxx_std_17)

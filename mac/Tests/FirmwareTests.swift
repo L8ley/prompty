@@ -7,10 +7,14 @@ struct FirmwareTests {
         let dir = URL(filePath: CommandLine.arguments[1])
         let port = FirmwarePort(path: "/dev/cu.usbmodem123", serial: "AB:CD:EF:00:01:02")
         let board = dir.appending(path: "board.bin")
-        let payload = FirmwarePayload(directory: dir, tool: dir.appending(path: "esptool"))
+        let executable = dir.appending(path: "esptool")
+        let originalTool = try Data(contentsOf: executable)
+        let digest = SHA256.hash(data: originalTool).map { String(format: "%02x", $0) }.joined()
+        let tool = ESPTool(executable: executable, sha256: digest)
+        let payload = FirmwarePayload(directory: dir)
         func inspect(_ fault: String = "") throws -> FirmwarePlan {
             try Data(fault.utf8).write(to: dir.appending(path: "fault"))
-            return try payload.inspect(port: port, backups: dir.appending(path: "Backups"))
+            return try payload.inspect(port: port, tool: tool, backups: dir.appending(path: "Backups"))
         }
         func rejects<T>(_ operation: @autoclosure () throws -> T) {
             do {
@@ -20,6 +24,19 @@ struct FirmwareTests {
                 precondition(!error.localizedDescription.isEmpty)
             }
         }
+        precondition(payload.isAvailable)
+        let destination = dir.appending(path: "USB")
+        rejects(try ESPTool.install(archive: executable, in: destination))
+        precondition(!FileManager.default.fileExists(atPath: destination.path))
+        let link = dir.appending(path: "alias")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: executable)
+        rejects(try ESPTool(executable: link, sha256: digest).withVerifiedExecutable { $0 })
+        try tool.withVerifiedExecutable { verified in
+            try Data("replaced".utf8).write(to: executable)
+            let command = try Data(contentsOf: verified)
+            precondition(command == originalTool, "A cache replacement changed the verified command")
+        }
+        try originalTool.write(to: executable)
         let app = try Data(contentsOf: dir.appending(path: "prompty.bin"))
         let table = try Data(contentsOf: dir.appending(path: "partition-table.bin"))
         let boot = try Data(contentsOf: dir.appending(path: "bootloader.bin"))
@@ -43,6 +60,12 @@ struct FirmwareTests {
             }
             rejects(try inspect())
             try plan.install()
+        }
+        do {
+            let plan = try inspect()
+            try (originalTool + Data("\n# replaced".utf8)).write(to: executable)
+            rejects(try plan.install())
+            try originalTool.write(to: executable)
         }
         try blank.write(to: board)
         do {

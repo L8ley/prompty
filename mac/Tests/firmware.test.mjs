@@ -29,7 +29,7 @@ test('USB firmware checks, private backup and verified writes', (t) => {
   t.after(() => rmSync(dir, { recursive: true }))
   const executable = join(dir, 'FirmwareTests')
   execFileSync('xcrun', [
-    'swiftc', '-warnings-as-errors', 'mac/Firmware.swift', 'mac/FirmwareInstaller.swift',
+    'swiftc', '-warnings-as-errors', 'mac/ESPTool.swift', 'mac/Firmware.swift', 'mac/FirmwareInstaller.swift',
     'mac/Tests/FirmwareTests.swift', '-o', executable,
   ])
 
@@ -52,8 +52,9 @@ test('USB firmware checks, private backup and verified writes', (t) => {
   const tool = join(dir, 'esptool')
   writeFileSync(tool, String.raw`#!/bin/bash
 set -e
-cd "$(dirname "$0")"
+cd '${dir.replaceAll("'", "'\\''")}'
 test -z "$ESPTOOL_PORT"
+test "$HOME" = /var/empty
 test "$1 $2" = "--chip esp32s3"
 test "$3 $4 $5 $6 $7" = "--port-filter vid=0x303a pid=0x1001 name=/dev/cu.usbmodem123 serial=AB:CD:EF:00:01:02"
 shift 7

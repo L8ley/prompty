@@ -17,8 +17,12 @@ codesign --verify --deep --strict "$app"
 for file in bootloader.bin partition-table.bin prompty.bin; do
   test -s "$resources/Firmware/$file"
 done
+if [[ -n $(find "$app" -iname 'esptool*' -o -name 'esp-flasher-stub*') ]]; then
+  echo "USB setup must download esptool directly from Espressif." >&2
+  exit 1
+fi
 notices="$resources/Firmware/Notices"
-for file in "$notices"/{ESP-IDF,firmware,cJSON,newlib,TinyCrypt,NimBLE,NimBLE-NOTICE,esptool,esp-flasher-stub}.txt \
+for file in "$notices"/{ESP-IDF,firmware,cJSON,newlib,TinyCrypt,NimBLE,NimBLE-NOTICE,newlib-toolchain,GCC-GPL-3.0,GCC-Runtime-Library-Exception,libpng}.txt \
   "$notices"/{lvgl__lvgl,lvgl-printf,Montserrat,FontAwesome5,FreeType}.txt \
   "$notices"/{waveshare__esp32_s3_touch_amoled_1_75,waveshare__esp_lcd_touch_cst9217,espressif__libpng,espressif__zlib}.txt \
   "$resources"/Licenses/{LICENSE,THIRD_PARTY_NOTICES.md,node-LICENSE,whisper.cpp-LICENSE,speech.txt} "$host/node_modules/ws/LICENSE"; do
@@ -27,8 +31,6 @@ done
 if [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]]; then
   test -s "$resources/Licenses/Sparkle-LICENSE"
 fi
-tar -tzf "$notices"/esptool-v*.tar.gz | grep -E '^esptool-[^/]+/esptool/__init__\.py$'
-tar -tzf "$notices"/esptool-legacy-flasher-stub-v*.tar.gz | grep -E '^esptool-legacy-flasher-stub-[^/]+/flasher_stub/stub_flasher\.c$'
 model=$(plutil -extract filename raw "$host/host/speech/model.json")
 [[ -z $(find "$app" -name "$model") ]]
 for executable in "$helpers/node" "$helpers/prompty-speech"; do
@@ -36,7 +38,6 @@ for executable in "$helpers/node" "$helpers/prompty-speech"; do
 done
 
 export PATH=/usr/bin:/bin
-"$helpers/esptool" version
 "$helpers/node" "$host/host/main.mjs" --help
 sample="$PWD/host/speech/sample.mjs"
 (

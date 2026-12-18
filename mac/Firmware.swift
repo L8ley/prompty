@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import IOKit.serial
 
-private struct FirmwareError: LocalizedError {
+struct FirmwareError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
@@ -39,22 +39,25 @@ struct FirmwarePort: Hashable {
         return ports.sorted { $0.path < $1.path }
     }
 
-    fileprivate func run(_ tool: URL, _ arguments: [String], writing: Bool = false) throws -> [String] {
+    fileprivate func run(_ tool: ESPTool, _ arguments: [String], writing: Bool = false) throws -> [String] {
         let process = Process()
         let pipe = Pipe()
-        process.executableURL = tool
         // An explicit --port or inherited ESPTOOL_PORT would bypass esptool's USB serial filter.
         process.environment = ["PATH": "/usr/bin:/bin", "NO_COLOR": "1", "COLUMNS": "256",
-                               "HOME": tool.deletingLastPathComponent().path]
-        process.currentDirectoryURL = tool.deletingLastPathComponent()
+                               "HOME": "/var/empty"]
+        process.currentDirectoryURL = URL(filePath: "/var/empty")
         process.arguments = ["--chip", "esp32s3", "--port-filter", "vid=0x\(String(Self.vendor, radix: 16))",
                              "pid=0x\(String(Self.product, radix: 16))", "name=\(path)", "serial=\(serial)",
                              "--after", writing ? "hard-reset" : "no-reset"] + arguments
         process.standardOutput = pipe
         process.standardError = pipe
-        try process.run()
-        let output = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        let output = try tool.withVerifiedExecutable { executable in
+            process.executableURL = executable
+            try process.run()
+            let contents = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return contents
+        }
         guard process.terminationStatus == 0 else {
             if writing {
                 throw FirmwareError("The write may be incomplete. Keep the backup, reconnect the same board and try again.")
@@ -63,7 +66,7 @@ struct FirmwarePort: Hashable {
         }
         let lines = String(decoding: output, as: UTF8.self).split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-        guard lines.contains("esptool v5.7.0"),
+        guard lines.contains("esptool v\(ESPTool.version)"),
               lines.contains("Connected to ESP32-S3 on \(path):"),
               lines.contains(where: { $0.wholeMatch(of: #/Chip type:\s+ESP32-S3 \(QFN56\) \(revision v0\.[0-9]{1,2}\)/#) != nil }),
               lines.contains(where: { $0.hasPrefix("Features:") && $0.contains("Embedded PSRAM 8MB") }),
@@ -75,16 +78,13 @@ struct FirmwarePort: Hashable {
 
 struct FirmwarePayload {
     let directory: URL
-    let tool: URL
     private var app: URL { directory.appending(path: "prompty.bin") }
     private var boot: URL { directory.appending(path: "bootloader.bin") }
     private var table: URL { directory.appending(path: "partition-table.bin") }
 
-    static let bundled = Self(directory: Bundle.main.bundleURL.appending(path: "Contents/Resources/Firmware"),
-                              tool: Bundle.main.bundleURL.appending(path: "Contents/Helpers/esptool"))
+    static let bundled = Self(directory: Bundle.main.bundleURL.appending(path: "Contents/Resources/Firmware"))
 
     var isAvailable: Bool {
-        FileManager.default.isExecutableFile(atPath: tool.path) &&
         [app, boot, table].allSatisfy { FileManager.default.isReadableFile(atPath: $0.path) }
     }
 
@@ -123,7 +123,7 @@ struct FirmwarePayload {
         image.suffix(32).elementsEqual(SHA256.hash(data: image.dropLast(32)))
     }
 
-    func inspect(port: FirmwarePort, backups: URL) throws -> FirmwarePlan {
+    func inspect(port: FirmwarePort, tool: ESPTool, backups: URL) throws -> FirmwarePlan {
         let application = try Data(contentsOf: app)
         let loader = try Data(contentsOf: boot)
         let partitions = try Data(contentsOf: table)
@@ -189,7 +189,7 @@ struct FirmwarePlan {
     enum Action: Equatable { case initialize, resume, replace, update(String) }
 
     fileprivate let port: FirmwarePort
-    fileprivate let tool: URL
+    fileprivate let tool: ESPTool
     fileprivate let files: [String]
     fileprivate let lock: FileHandle
     let backup: URL

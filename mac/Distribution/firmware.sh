@@ -9,6 +9,13 @@ copy_firmware_notices() {
   cp "$nimble/NOTICE" "$notices/NimBLE-NOTICE.txt"
   cp "$components/json/cJSON/LICENSE" "$notices/cJSON.txt"
   cp "$components/newlib/COPYING.NEWLIB" "$notices/newlib.txt"
+  local compiler toolchain_licenses
+  compiler=$(command -v xtensa-esp-elf-gcc)
+  toolchain_licenses="$(dirname "$compiler")/../share/licenses"
+  cp "$toolchain_licenses/newlib/COPYING.NEWLIB" "$notices/newlib-toolchain.txt"
+  cp "$toolchain_licenses/gcc/COPYING3" "$notices/GCC-GPL-3.0.txt"
+  cp "$toolchain_licenses/gcc/COPYING.RUNTIME" "$notices/GCC-Runtime-Library-Exception.txt"
+  cp firmware/managed_components/espressif__libpng/libpng/LICENSE "$notices/libpng.txt"
   cp mac/Distribution/Notices/firmware.txt "$notices/"
 
   local license lvgl=firmware/managed_components/lvgl__lvgl
@@ -23,14 +30,7 @@ copy_firmware_notices() {
 }
 
 prepare_firmware() {
-  local stage="$1/firmware" release=v5.7.0 arch digest
-  case "$(uname -m)" in
-    arm64) arch=arm64; digest=91ed98320f1f591ba9c2895bf3b85bdda1a64542447fc314547dbd67cd43623c ;;
-    x86_64) arch=amd64; digest=a4774eb68d458e8159e3035fd0c4a18542b7fca5bd06482cf258b33f587a77a9 ;;
-    *) echo "Unsupported esptool architecture" >&2; return 1 ;;
-  esac
-
-  local payload="$stage/Firmware" tool="$stage/esptool-macos-$arch"
+  local payload="$1/firmware/Firmware"
   local firmware_build="$PWD/mac/build/distribution/firmware"
   local version build_number
   version=$(node -p 'require("./package.json").version')
@@ -49,29 +49,5 @@ prepare_firmware() {
     grep -qx "CONFIG_${setting}=y" "$firmware_build/sdkconfig" || { echo "Missing firmware setting: $setting" >&2; return 1; }
   done
   cp "$firmware_build"/{bootloader/bootloader.bin,partition_table/partition-table.bin,prompty.bin} "$payload/"
-
-  (
-    cd "$stage"
-    curl -fsSL --proto "=https" --retry 3 -o tools.tar.gz \
-      "https://github.com/espressif/esptool/releases/download/$release/esptool-$release-macos-$arch.tar.gz"
-    echo "$digest  tools.tar.gz" | shasum -a 256 -c -
-    tar -xzf tools.tar.gz
-    codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "QWXF6GB4AV"' "$tool/esptool"
-    cp "$tool/LICENSE" Firmware/Notices/esptool.txt
-    cp "$tool/README.md" Firmware/Notices/esptool.md
-    local source="Firmware/Notices/esptool-$release.tar.gz"
-    curl -fsSL --proto "=https" --retry 3 -o "$source" "https://codeload.github.com/espressif/esptool/tar.gz/refs/tags/$release"
-    echo "b7899f454d844a22d40488a6f91d6c862d471db2841502c818fb0ed59f6a217e  $source" | shasum -a 256 -c -
-    tar -xOzf "$source" "esptool-${release#v}/esptool/targets/stub_flasher/2/LICENSE-MIT" > Firmware/Notices/esp-flasher-stub.txt
-
-    # esptool ships the legacy stub as a binary inside JSON. Its GPL source has a separate release.
-    local legacy=v1.11.1
-    tar -xOzf "$source" "esptool-${release#v}/esptool/targets/stub_flasher/1/README.md" | \
-      grep -F "esptool-legacy-flasher-stub/releases/tag/$legacy " >/dev/null
-    source="Firmware/Notices/esptool-legacy-flasher-stub-$legacy.tar.gz"
-    curl -fsSL --proto "=https" --retry 3 -o "$source" \
-      "https://codeload.github.com/espressif/esptool-legacy-flasher-stub/tar.gz/refs/tags/$legacy"
-    echo "f056a3f717178c6ec6f66a4560e32b23d180c67119dbb9d1da774845b49c2bfc  $source" | shasum -a 256 -c -
-  )
-  export PROMPTY_ESPTOOL="$tool/esptool" PROMPTY_FIRMWARE_DIR="$payload"
+  export PROMPTY_FIRMWARE_DIR="$payload"
 }
