@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support | Prompty</title>
+  <meta name="description" content="Find missing conversations, check voice access, fix Bluetooth pairing or microphone problems, and recover an interrupted USB install. Learn what Prompty keeps on your Mac.">
+  <meta property="og:image" content="https://l8ley.github.io/prompty/assets/social.jpg">
+  <meta property="og:image:alt" content="Prompty for Mac with Pip typing on a laptop and Tuck listening on two round displays.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="web/prompty.png" type="image/png">
+  <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./manual.css">
+  <script defer src="./manual.js"></script>
+</head>
+<body id="top">
+  <header>
+    <a class="wordmark" href="./index.html">Prompty<svg viewBox="0 0 12 12" aria-hidden="true">
+      <linearGradient id="leaf"><stop stop-color="#ff9b45"/><stop offset="1" stop-color="#f35917"/></linearGradient>
+      <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
+    </svg></a>
+    <nav aria-label="Main">
+      <a href="./index.html">Home</a>
+      <a href="./simulator.html">Simulator</a>
+      <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      </svg></a>
+    </nav>
+  </header>
+  <main class="manual">
+    <details id="contents" open>
+      <summary>Guide contents</summary>
+      <nav aria-label="Guide">
+        <a href="./guide.html">Getting started</a>
+        <a href="./using.html">Using Prompty</a>
+        <a href="./support.html" aria-current="page">Support</a>
+        <div>
+          <a href="#conversations">Missing conversations</a>
+          <a href="#view-only">View only</a>
+          <a href="#bluetooth">Bluetooth</a>
+          <a href="#microphone">Microphone</a>
+          <a href="#firmware">Updates and recovery</a>
+          <a href="#privacy">Privacy and security</a>
+        </div>
+        <a href="./developers.html">Developers</a>
+      </nav>
+    </details>
+    <article class="chapters">
+      <h1>Support</h1>
+      <p>Open Prompty's Settings on your Mac. <strong>Local host</strong> shows whether device dictation is available and which agents Prompty can reach.</p>
+      <section id="conversations">
+        <h2>Missing conversations</h2>
+        <dl>
+          <dt>No conversations yet</dt>
+          <dd>Unlock the Mac. Open <strong>Projects</strong> and check that the folder is shared. Start a task in that folder or a subfolder and leave the terminal open. Clear any search filter.</dd>
+          <dt>Other conversations appear, but one is missing</dt>
+          <dd>Prompty shows up to 12 conversations. Turn off unrelated folders in <strong>Shared projects</strong>. Codex must already have the conversation loaded on its shared local daemon. Prompty won't reopen an old thread.</dd>
+          <dt>Codex is unavailable</dt>
+          <dd>In Terminal, run <code>codex app-server daemon version</code> and check that the status is <code>running</code>. An isolated session can be invisible to Prompty. Try starting Codex CLI in a shared project.</dd>
+          <dt>Host offline</dt>
+          <dd>Finish the speech model download, share a folder and choose <strong>Reconnect to Host</strong>. If you stopped a host that you started in Terminal, choose <strong>Use App Projects</strong> in Settings to return to the app's saved folders.</dd>
+        </dl>
+      </section>
+      <section id="view-only">
+        <h2>The display says View only</h2>
+        <p>Tap the face for details. Ordinary Claude Code sessions are view only. Codex requires a <a href="./using.html#agents">supported daemon version</a> and a local session that accepts direct input. A readable conversation can still be ineligible for replies.</p>
+        <p>Check <strong>Device dictation</strong> in Settings. If it's off because you started the browser host with <code>--text-only</code>, <a href="./developers.html#source">set up speech</a> and restart the host without that flag. Handle approvals and structured questions in the terminal.</p>
+      </section>
+      <section id="bluetooth">
+        <h2>Bluetooth won't connect</h2>
+        <dl>
+          <dt>Looking for Prompty</dt>
+          <dd>Power the board and keep it near your Mac. Check that the display runs <a href="./guide.html#pairing">Prompty firmware</a>. Turn on Bluetooth. In System Settings, open <strong>Privacy &amp; Security</strong>, then <strong>Bluetooth</strong>, and allow Prompty.</dd>
+          <dt>Waiting for the local host</dt>
+          <dd>Share a project and <a href="#conversations">check the host</a>. The app needs the host before it can search for your board.</dd>
+          <dt>The codes differ</dt>
+          <dd>Cancel. Enter the first code in the macOS prompt. Compare the second code on the board with the one in Prompty. Only <a href="./guide.html#bluetooth">finish pairing</a> when they match.</dd>
+          <dt>The board keeps reconnecting</dt>
+          <dd>Keep Prompty running and the Mac awake and unlocked. Choose <strong>Reconnect Device</strong> if you disconnected manually. The board uses Bluetooth LE, so changing Wi-Fi networks doesn't require pairing again.</dd>
+        </dl>
+        <h3>Changing Macs or fixing a broken pairing</h3>
+        <p>The board remembers one Mac. Choose <strong>Forget Device</strong> in Prompty's Settings and forget Prompty in macOS Bluetooth settings. Then <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md#reset-pairing">reset pairing on the board over USB</a> before pairing again. A firmware update preserves pairing.</p>
+        <p>For a temporary break, choose <strong>Disconnect</strong>. This pauses automatic reconnection without removing the pairing.</p>
+      </section>
+      <section id="microphone">
+        <h2>Recording problems</h2>
+        <dl>
+          <dt>Holding BOOT does nothing</dt>
+          <dd>Release BOOT and tap to wake the screen. Select a conversation, leave the session list and wait for the title to appear. Tap the face and look for <strong>Hold BOOT to reply</strong>. If you see <a href="#view-only">View only</a>, check the session and dictation settings.</dd>
+          <dt>Mic lost audio or Incomplete audio</dt>
+          <dd>Prompty cancels incomplete recordings. Move closer to the Mac, check Bluetooth and try a shorter message. If the microphone stays unavailable, restart the board with BOOT released.</dd>
+          <dt>The browser microphone won't start</dt>
+          <dd>Clear your typed draft and allow microphone access in the browser. Hold the microphone button until <strong>Listening</strong> appears. Switching windows while recording cancels it.</dd>
+          <dt>The transcript looks wrong</dt>
+          <dd>Speak clearly in English and finish the last word before releasing. Live captions can change. <a href="./using.html#voice">Check the final text</a> in your terminal, especially for code names or missing words like "don't". Check there before resending if a receipt is missing.</dd>
+        </dl>
+      </section>
+      <section id="firmware">
+        <h2>Updates and USB recovery</h2>
+        <p>Use <strong>Check for Updates</strong> in the Prompty menu for the Mac app. Automatic checks are optional in Settings. Updating the Mac app leaves the board untouched. To update the board, choose <strong>Install or update firmware via USB</strong> in Settings and <a href="./guide.html#pairing">confirm the firmware installation</a> separately.</p>
+        <dl>
+          <dt>No Espressif USB devices found</dt>
+          <dd>Use a cable that carries data. Connect the standard board directly, close serial monitors and click <strong>Refresh</strong>. The first USB check requires internet access.</dd>
+          <dt>The board stays in download mode</dt>
+          <dd>After the check stops, release BOOT and press RESET. Keep the original backup in <code>~/Library/Application Support/Prompty/Firmware Backups</code>. Each check creates a separate copy.</dd>
+          <dt>The install was interrupted</dt>
+          <dd>Reconnect the same board. In the same installer, run <strong>Check &amp; Back Up</strong> again. Review the proposed repair before confirming. After verification, check that Bluetooth reconnects.</dd>
+          <dt>The installer rejects the board</dt>
+          <dd>Stop if the board is protected or the layout is unfamiliar. Preserve the original backup and follow the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md#recover-a-usb-installation">manual recovery guide</a>. Never erase the board to bypass a check or use another board's backup.</dd>
+        </dl>
+      </section>
+      <section id="privacy">
+        <h2>Privacy and security</h2>
+        <h3>Who can send prompts</h3>
+        <p>Anyone holding a paired board can send prompts while your Mac is unlocked. Locking the Mac clears the session list on the next check. If you lose the board, forget it in both Prompty and macOS Bluetooth settings.</p>
+        <p>The Mac checks a signature against the board's saved key before sharing conversation labels and short previews. Share only trusted folders. Your agents keep their existing permissions.</p>
+        <h3>Audio and conversation history</h3>
+        <p>The board sends audio over encrypted Bluetooth. Prompty transcribes it in memory on your Mac without saving a recording. Only the final transcript goes to your agent. It enters the conversation history and the agent may use a cloud provider.</p>
+        <h3>What to keep private</h3>
+        <p>The host listens on <code>127.0.0.1:7331</code>. Protect the browser link and <code>~/.prompty/desktop.json</code>. Both grant access to shared sessions. Keep them out of screenshots and bug reports.</p>
+        <p>Host preferences live in <code>~/.prompty</code>. The app stores shared paths and the board's public key in macOS preferences. The board stores its Bluetooth pairing and private key in unencrypted flash. Protect the hardware and backups. Resetting pairing doesn't securely erase old flash sectors.</p>
+      </section>
+    </article>
+  </main>
+  <footer>
+    <a href="#top">Back to top</a>
+    <a href="https://github.com/L8ley/prompty/blob/main/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

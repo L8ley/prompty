@@ -92,3 +92,21 @@ test('live sessions and simulator serve the same Prompty icon', async t => {
   assert.equal(Buffer.from(await image.arrayBuffer()).readUInt32BE(), 0x89504e47)
   assert.equal((await fetch(new URL('/web/other.png', server.url))).status, 404)
 })
+
+test('the local simulator loads its scripts without inline code or an agent connection', async t => {
+  const server = await listen({ port: 0 })
+  t.after(() => server.close())
+  const page = await fetch(new URL('/simulator.html', server.url))
+  const scripts = [...(await page.text()).matchAll(/<script[^>]* src="([^"]+)"/g)]
+  assert.ok(scripts.length > 0)
+  for (const [, src] of scripts) {
+    const url = new URL(src, page.url)
+    assert.equal(url.origin, new URL(page.url).origin)
+    const response = await fetch(url)
+    assert.equal(response.status, 200, src)
+    assert.match(response.headers.get('content-type'), /^text\/javascript\b/)
+  }
+  const policy = page.headers.get('content-security-policy')
+  assert.match(policy, /connect-src 'none'/)
+  assert.doesNotMatch(policy, /'unsafe-inline'/)
+})

@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prompty for Mac | A face for your coding agent</title>
-  <meta name="description" content="Follow a coding session on a tiny round display and talk to Codex with a button. Try Pip and Tuck in the simulator or build Prompty on your Mac.">
+  <meta name="description" content="Build an open source Bluetooth companion for Codex. Follow your session on a tiny round display and reply by voice. Download Prompty for Mac or try the simulator.">
   <meta property="og:image" content="https://l8ley.github.io/prompty/assets/social.jpg">
   <meta property="og:image:alt" content="Prompty for Mac with Pip typing on a laptop and Tuck listening on two round displays.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="web/prompty.png" type="image/png">
   <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./home.css">
   <script defer src="./web/companion.js"></script>
   <script defer src="./guide.js"></script>
 </head>
@@ -20,8 +21,8 @@
       <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
     </svg></a>
     <nav aria-label="Main">
+      <a href="#hardware">Build one</a>
       <a href="./guide.html">Guide</a>
-      <a href="#controls">Controls</a>
       <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
       </svg></a>
@@ -30,15 +31,17 @@
   <main>
     <section class="hero">
       <div>
+        <span class="eyebrow">Open source for Mac</span>
         <h1>A face for your <br><em>coding agent.</em></h1>
-        <p>Prompty shows your Mac's coding session on a tiny round display. When Codex needs you, hold a button to reply by voice.</p>
+        <p>Pip and Tuck follow your Codex session on a tiny Bluetooth display. When they raise a hand, hold a button to reply by voice.</p>
         <div class="actions">
-          <a class="start" href="#setup">Get started<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <a class="start" href="https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg">Download for Mac<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="16" cy="16" r="16" fill="#fffef9"/>
             <path d="M16 9v14m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6"/>
           </svg></a>
           <a href="./simulator.html">Try the simulator</a>
         </div>
+        <p class="requirements">Apple silicon · macOS 14 or later · <a href="./using.html#agents">Agent support</a></p>
       </div>
       <figure id="simulator">
         <div class="dial">
@@ -51,40 +54,69 @@
             <button aria-pressed="true"><img src="./assets/Pip.svg" alt="" width="24" height="24">Pip</button>
             <button aria-pressed="false"><img src="./assets/Tuck.svg" alt="" width="24" height="24">Tuck</button>
           </div>
+          <button id="talk" aria-describedby="demo-note">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M2 8v2m3.5-5v8M9 2v14m3.5-10v6M16 8v2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/>
+            </svg>
+            <span>Hold to talk</span>
+          </button>
           <button id="pause" aria-label="Pause animation">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
               <path d="M4 2h3v12H4zM10 2h3v12h-3z"/>
               <path d="M4 1 15 8 4 15z"/>
             </svg>
           </button>
+          <span id="demo-note" role="status">Voice demo only. Your mic stays off.</span>
         </figcaption>
+      </figure>
+    </section>
+    <section class="feature" id="conversations">
+      <div>
+        <span class="eyebrow">The Mac app</span>
+        <h2>Choose a <em>conversation.</em></h2>
+        <p>Browse sessions by project or search for one by name. Once you step away from your Mac, swipe sideways on the display to switch conversations.</p>
+        <p>Your Mac transcribes English locally and sends only the final text to your agent. Approvals stay on your Mac.</p>
+        <p><a href="./using.html#voice">How voice replies work</a></p>
+      </div>
+      <a class="window" href="./assets/mac-window.png" aria-label="View the full-size Mac app screenshot">
+        <img src="./assets/mac-window.png" width="1724" height="1156" loading="lazy" alt="Prompty on Mac with the sample conversation Fix weekly repeats selected in the Calendar project">
+      </a>
+    </section>
+    <section class="feature" id="hardware">
+      <div>
+        <span class="eyebrow">Hardware</span>
+        <h2>Build your <em>own.</em></h2>
+        <p><strong>Voice requires Codex CLI 0.178.0 or 0.179.0.</strong> Other readable versions are view-only. Claude Code shows status by default. <a href="./using.html#agents">Check agent support</a>.</p>
+        <p>Get the standard <strong>Waveshare ESP32-S3-Touch-AMOLED-1.75</strong>, SKU 31261, and a USB data cable. The 1.75C is unsupported.</p>
+        <p>A battery is optional. The silver enclosure in the demo is a design study.</p>
+        <div class="actions">
+          <a href="https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm">Buy the board at Waveshare</a>
+          <a href="./guide.html#hardware">Parts list</a>
+        </div>
+      </div>
+      <figure>
+        <img src="./assets/board.webp" width="1280" height="960" loading="lazy" alt="Waveshare board with Pip on the round display and the circuit board on the reverse">
+        <figcaption>One board, rendered front and back.</figcaption>
       </figure>
     </section>
     <section id="setup" class="guide">
       <div>
         <h2>Getting started</h2>
-        <p><a href="https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg">Download Prompty for Mac</a> for Apple silicon on macOS 14 or later. You can also <a href="./guide.html#source">build from source</a>.</p>
+        <p>Install Codex CLI separately. Keep Prompty running and your Mac awake, unlocked and in range while you use the display.</p>
+        <p><a href="./guide.html">Full setup guide</a></p>
       </div>
       <ol>
         <li>
-          <h3>Install the Mac app</h3>
-          <p>Open the disk image, drag Prompty to Applications and eject the disk image. Launch Prompty from Applications and choose <strong>Download model</strong>. Install your coding agent separately.</p>
-          <p>Your Mac transcribes English locally. Only the final text goes to your agent, which may use a cloud provider.</p>
+          <h3>Set up your Mac</h3>
+          <p>Drag Prompty to Applications and open it there. Click <strong>Download model</strong>, then <strong>Choose projects</strong> to <a href="./guide.html#projects">share a trusted folder</a> and its subfolders.</p>
         </li>
         <li>
-          <h3>Choose a conversation</h3>
-          <p>Click <strong>Choose projects</strong> during setup or open <strong>Projects</strong> in the app. Click <strong>Add Folder</strong>, choose your project and click <strong>Done</strong>. Only share folders you trust. Prompty includes subfolders and your agent keeps its usual permissions.</p>
-          <p>Start Codex CLI in that folder and leave the terminal open. Select the conversation in Prompty. Check <a href="./guide.html#agents">agent compatibility</a> for Codex versions that accept voice prompts and for Claude Code support.</p>
+          <h3>Connect the display</h3>
+          <p><a href="./guide.html#pairing">Back up the board and install the firmware</a> over USB. Choose <strong>Pair device</strong> for Bluetooth or <strong>Later</strong> to explore the app without a board.</p>
         </li>
         <li>
-          <h3>Prepare the display</h3>
-          <p>Check the board marking for the standard Waveshare <a href="https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75">ESP32-S3-Touch-AMOLED-1.75</a>. The 1.75C is untested. The enclosure shown above is a design study.</p>
-          <p>If the board isn't running Prompty, connect a USB data cable and choose <strong>Install or update firmware via USB</strong> in the downloaded app. Follow the <a href="./guide.html#pairing">device setup guide</a> to check and back up the board before installing.</p>
-        </li>
-        <li>
-          <h3>Pair over Bluetooth</h3>
-          <p>Click <strong>Pair device</strong> during setup or open <strong>Connect Device</strong> and choose <strong>Pair Device</strong>. Allow Bluetooth access. Enter the six digits shown on the board in the macOS pairing prompt. Confirm the second code only if it matches on both screens.</p>
-          <p>Check that your conversation appears on the display. Keep Prompty running and your Mac awake, unlocked and in range. Anyone holding the paired board can send prompts while the Mac is unlocked.</p>
+          <h3>Try a voice reply</h3>
+          <p>Start Codex CLI in the shared folder and <a href="./guide.html#first-conversation">select the conversation</a> in Prompty. Check it on the paired display. Hold <strong>BOOT</strong>, say "What files changed?" and release to send.</p>
         </li>
       </ol>
     </section>
@@ -92,23 +124,26 @@
       <div>
         <h2>On the display</h2>
         <p>Pip and Tuck type while your agent works. A raised hand means your agent needs you.</p>
-        <p><a href="./guide.html#voice">How voice replies work</a></p>
+        <p><a href="./using.html#controls">All display controls</a></p>
       </div>
       <dl>
         <dt>Switch sessions</dt>
         <dd>Swipe sideways to change conversations or up to see the list. Tap the face for details.</dd>
         <dt>Switch companions</dt>
-        <dd>Touch and hold Pip to switch to Tuck. Hold again to switch back.</dd>
+        <dd>Hold the face to switch between Pip and Tuck.</dd>
         <dt>Send a prompt</dt>
-        <dd>Check the conversation first. Hold <strong>BOOT</strong> to speak and release within two minutes to send. Approvals stay on your Mac.</dd>
+        <dd>Hold <strong>BOOT</strong> to speak and release to send. Anyone holding the paired board can send prompts while the Mac is unlocked.</dd>
         <dt>Cancel a recording</dt>
         <dd>Tap the display while holding <strong>BOOT</strong>. The recording also cancels if you reach the two-minute limit.</dd>
       </dl>
     </section>
   </main>
   <footer>
-    <a href="./guide.html#privacy">Privacy and limitations</a>
-    <a href="./guide.html#pairing">Connection help</a>
+    <a href="#setup">Setup</a>
+    <a href="#controls">Controls</a>
+    <a href="./support.html#privacy">Privacy</a>
+    <a href="./support.html">Help</a>
+    <a href="./developers.html#source">Build from source</a>
   </footer>
 </body>
 </html>

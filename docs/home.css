@@ -1,0 +1,90 @@
+.eyebrow {
+  display: block;
+  margin-bottom: 18px;
+  font-size: 12px;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: #994617;
+}
+.hero .requirements { margin-top: 14px; font-size: 14px }
+.requirements a { white-space: nowrap }
+.actions { flex-wrap: wrap }
+.start { white-space: nowrap }
+
+#simulator figcaption:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  gap: 12px;
+}
+#talk {
+  gap: 8px;
+  width: 140px;
+  height: 44px;
+  border-radius: 24px;
+  border: 1px solid #c4bcae;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#talk svg { color: #a34612 }
+#talk:hover { background: #fffaf1; border-color: #994617 }
+#talk:active { background: #ffdfbf; border-color: #994617 }
+#demo-note, #hardware figcaption {
+  color: #65635d;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: center;
+}
+#demo-note { grid-column: 1 / -1 }
+
+.feature {
+  display: grid;
+  grid-template-columns: 40% 52%;
+  align-items: center;
+  gap: 8%;
+  padding-block: clamp(54px, 6.5vw, 92px);
+  border-top: 1px solid var(--rule);
+}
+.feature p { margin-top: 20px; font-size: clamp(16px, 1.34vw, 18px) }
+.feature img { display: block; width: 100%; height: auto }
+#conversations { grid-template-columns: 54% 38% }
+.window {
+  grid-area: 1 / 1;
+  border-radius: 1.9% / 2.8%;
+  box-shadow: 0 0 0 1px #50453328, 0 4px 8px #3827140c, 0 18px 36px #47372121;
+  cursor: zoom-in;
+}
+#hardware figure { margin: 0 }
+#hardware figcaption { justify-content: center; margin-top: 10px }
+#hardware .actions { margin-top: 24px }
+
+li + li { margin-top: 22px; padding-top: 22px }
+li p { margin-top: 8px }
+@media (prefers-reduced-motion: no-preference) {
+  .start, button { transition: background-color .2s, border-color .2s }
+  .start svg, .window { transition: transform .2s }
+  .start:hover svg { transform: translateY(2px) }
+  .window:hover { transform: scale(1.015) }
+}
+@media (max-width: 930px) {
+  #simulator figcaption { gap: 10px 6px; font-size: 14px }
+  .picker button { width: 66px; gap: 4px }
+  #talk { width: 120px; gap: 6px }
+  .feature, #conversations { grid-template-columns: 47% 47%; gap: 6% }
+  .actions { gap: 16px }
+  .start { gap: 14px; padding-left: 18px }
+}
+@media (max-width: 760px) {
+  .hero, .feature, #conversations { grid-template-columns: 100%; gap: 36px; padding-block: 44px }
+  .eyebrow { margin-bottom: 12px; font-size: 11px }
+  .hero .requirements { font-size: 13px; margin-top: 10px }
+  .feature p { margin-top: 14px }
+  .window { grid-area: auto }
+}
+@media (max-width: 375px) {
+  .picker button { width: 52px }
+  .picker img { display: none }
+  .start svg { width: 28px; height: 28px }
+}

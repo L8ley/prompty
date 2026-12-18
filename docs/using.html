@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Using Prompty | Prompty</title>
+  <meta name="description" content="Read the expressions of Pip and Tuck, switch conversations and send a prompt by voice. Check which agents accept replies and how to use Prompty in a browser.">
+  <meta property="og:image" content="https://l8ley.github.io/prompty/assets/social.jpg">
+  <meta property="og:image:alt" content="Prompty for Mac with Pip typing on a laptop and Tuck listening on two round displays.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="web/prompty.png" type="image/png">
+  <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./manual.css">
+  <script defer src="./manual.js"></script>
+</head>
+<body id="top">
+  <header>
+    <a class="wordmark" href="./index.html">Prompty<svg viewBox="0 0 12 12" aria-hidden="true">
+      <linearGradient id="leaf"><stop stop-color="#ff9b45"/><stop offset="1" stop-color="#f35917"/></linearGradient>
+      <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
+    </svg></a>
+    <nav aria-label="Main">
+      <a href="./index.html">Home</a>
+      <a href="./simulator.html">Simulator</a>
+      <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      </svg></a>
+    </nav>
+  </header>
+  <main class="manual">
+    <details id="contents" open>
+      <summary>Guide contents</summary>
+      <nav aria-label="Guide">
+        <a href="./guide.html">Getting started</a>
+        <a href="./using.html" aria-current="page">Using Prompty</a>
+        <div>
+          <a href="#companions">Pip and Tuck</a>
+          <a href="#controls">Display controls</a>
+          <a href="#voice">Voice replies</a>
+          <a href="#projects">Conversations</a>
+          <a href="#agents">Agent support</a>
+          <a href="#terminal">Browser controls</a>
+        </div>
+        <a href="./support.html">Support</a>
+        <a href="./developers.html">Developers</a>
+      </nav>
+    </details>
+    <article class="chapters">
+      <h1>Using <em>Prompty</em></h1>
+      <p>The app, menu bar and paired display follow the same conversation. Select it on any of them and check the title before you speak.</p>
+      <section id="companions">
+        <h2>Pip and Tuck</h2>
+        <p>Touch and hold the face to switch companions, or choose Pip or Tuck in the Mac app. They show the same activity.</p>
+        <img class="expressions" src="./assets/expressions.webp" width="1200" height="380" alt="Pip typing on a laptop, Tuck raising a paw and Pip thinking.">
+        <p>An open laptop means the agent is working. A raised hand means it needs you. Thought bubbles appear while Prompty switches sessions or transcribes your voice. An amber dot means another conversation needs attention.</p>
+      </section>
+      <section id="controls">
+        <h2>Display controls</h2>
+        <dl>
+          <dt>Wake the screen</dt>
+          <dd>Tap once if the screen is dim or dark. Prompty still receives updates while the screen is off.</dd>
+          <dt>Change conversations</dt>
+          <dd>Swipe left for the next conversation or right for the previous one.</dd>
+          <dt>Browse sessions</dt>
+          <dd>Swipe up from the face. Tap a row to select it. Swipe up or down to see three sessions at a time. Swipe down on the first page to leave.</dd>
+          <dt>Check the details</dt>
+          <dd>Tap the face to see the project, agent and reply options. Tap again to return.</dd>
+        </dl>
+      </section>
+      <section id="voice">
+        <h2>Voice replies</h2>
+        <p>Wait for the conversation title to appear. Hold <strong>BOOT</strong> on the board and speak in English. Finish your last word and release to send. You don't need to pause first.</p>
+        <p><strong>To cancel, tap the display while holding BOOT.</strong> Prompty also cancels if you reach two minutes. Keep BOOT released during a reset.</p>
+        <h3>What gets sent</h3>
+        <p>Live captions cover the latest 15 seconds and can change. On release, your Mac transcribes the full recording. The display briefly shows the end of the transcript. The agent gets the full text.</p>
+        <p>Prompty keeps the conversation you chose when you pressed BOOT. If Codex is working when the message arrives, it can adjust the current task. If it's idle, Codex starts a follow-up. This works even if a reply finished while you spoke. Prompty doesn't queue messages.</p>
+        <h3>Delivery receipts</h3>
+        <p><strong>Sent</strong> means Codex accepted your text. You can answer a plain-text question this way. Approvals and structured questions still need your attention on the Mac.</p>
+        <p>If you don't see a receipt, check the terminal before trying again. Prompty never retries a prompt automatically. See <a href="./support.html#microphone">microphone help</a> for recording errors.</p>
+      </section>
+      <section id="projects">
+        <h2>Conversations on the Mac</h2>
+        <p>Press <strong>Command-F</strong> to search by title, project, agent, status or six-character code. Use the code to tell similar titles apart. Press Return to select the first match.</p>
+        <p>Use <strong>Projects</strong> to add or remove folders. In the menu bar, open <strong>Shared projects</strong> to switch a folder on or off. A shared parent still includes that folder. Changing which folders you share restarts the local service and stops any recording.</p>
+        <p>Close the window to leave Prompty running. Click the P in the menu bar and then the Prompty name to reopen it. Quitting the app stops Bluetooth and any host it started.</p>
+      </section>
+      <section id="agents">
+        <h2>Agent support</h2>
+        <dl>
+          <dt>Codex CLI</dt>
+          <dd>Prompty lists conversations loaded by the shared local Codex daemon. Replies require a verified connection to version <strong>0.178.0</strong> or <strong>0.179.0</strong> and a session that accepts direct input. Other readable versions are view only.</dd>
+          <dt>Claude Code</dt>
+          <dd>Ordinary sessions are view only. An optional <a href="https://github.com/L8ley/prompty/blob/main/host/agents/README.md#optional-local-channel-test">development channel</a> can forward idle follow-ups. It hasn't been verified with a signed-in Claude account. <strong>Forwarded</strong> confirms a local handoff. Check the terminal for delivery.</dd>
+          <dt>Desktop apps</dt>
+          <dd>Codex sessions must be reachable through the same supported daemon and accept direct input for replies. Standalone Codex desktop control is unverified. Claude desktop has no direct integration.</dd>
+        </dl>
+      </section>
+      <section id="terminal">
+        <h2>Browser controls</h2>
+        <p>To use real conversations without a board, <a href="./developers.html#source">set up the host and speech worker</a>. Quit the Mac app first. In the repository, start the host with the project folder you want to share.</p>
+        <pre><code>npm start -- --root /path/to/project</code></pre>
+        <p>Repeat <code>--root</code> for more folders. For typed input without speech setup, add <code>--text-only</code>. Open the private link printed in Terminal on this computer. Restarting the host changes the link.</p>
+        <p>Select a conversation. Press <strong>Enter</strong> to send typed text or <strong>Shift-Enter</strong> for a new line. For voice, clear any draft. Hold <strong>Space</strong> outside the text field or press and hold the microphone button. Allow microphone access and speak when <strong>Listening</strong> appears. Release to send or press <strong>Escape</strong> to cancel.</p>
+        <p>You can now open the Mac app for Bluetooth. It can switch conversations and companions, but Terminal controls the project list. On Linux, the browser path is unverified and needs a graphical session with working <code>loginctl</code> lock reporting.</p>
+      </section>
+    </article>
+  </main>
+  <footer>
+    <a href="#top">Back to top</a>
+    <a href="https://github.com/L8ley/prompty/blob/main/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

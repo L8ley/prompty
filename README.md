@@ -6,11 +6,11 @@
 </a>
 
 <p align="center">
-  <a href="https://l8ley.github.io/prompty/#setup"><strong>Get started</strong></a>
+  <a href="https://l8ley.github.io/prompty/guide.html"><strong>Get started</strong></a>
   &nbsp;·&nbsp;
   <a href="https://l8ley.github.io/prompty/simulator.html">Simulator</a>
   &nbsp;·&nbsp;
-  <a href="https://l8ley.github.io/prompty/guide.html">Guide</a>
+  <a href="https://l8ley.github.io/prompty/support.html">Troubleshooting</a>
 </p>
 
 **Prompty is a handheld Bluetooth companion for Codex.** Start a task in your terminal and step away. On the round display, Pip and Tuck type while Codex works and raise a hand when it needs you.
@@ -19,9 +19,11 @@ Swipe between sessions. Hold **BOOT** to speak and release to reply in the selec
 
 ## Build one
 
-You'll need the standard [Waveshare ESP32-S3-Touch-AMOLED-1.75](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75) and a Mac running macOS 14 or later. [Download Prompty for Apple silicon](https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg) to install the app and set up the board over USB. You can also build the [Mac app](https://l8ley.github.io/prompty/guide.html#source) and [firmware](firmware/README.md) from source.
+Use the standard [Waveshare ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm), a USB data cable and a Mac running macOS 14 or later. The 1.75C is unsupported. Voice replies require a verified Codex CLI 0.178.0 or 0.179.0 session.
 
-[Agent support](https://l8ley.github.io/prompty/guide.html#agents) · [Controls](https://l8ley.github.io/prompty/#controls) · [Privacy](https://l8ley.github.io/prompty/guide.html#privacy)
+[Download Prompty for Apple silicon](https://github.com/L8ley/prompty/releases/download/v0.1.0/Prompty-5-arm64.dmg) to install the app and set up the board over USB. You can also build the [Mac app](https://l8ley.github.io/prompty/developers.html#source) and [firmware](firmware/README.md) from source.
+
+[Agent support](https://l8ley.github.io/prompty/using.html#agents) · [Controls](https://l8ley.github.io/prompty/using.html#controls) · [Privacy](https://l8ley.github.io/prompty/support.html#privacy)
 
 ---
 

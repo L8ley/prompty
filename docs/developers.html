@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Developers | Prompty</title>
+  <meta name="description" content="Build Prompty from source, find the agent and speech code, add an integration, and test the Mac app, local host and firmware.">
+  <meta property="og:image" content="https://l8ley.github.io/prompty/assets/social.jpg">
+  <meta property="og:image:alt" content="Prompty for Mac with Pip typing on a laptop and Tuck listening on two round displays.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="web/prompty.png" type="image/png">
+  <link rel="stylesheet" href="./guide.css">
+  <link rel="stylesheet" href="./manual.css">
+  <script defer src="./manual.js"></script>
+</head>
+<body id="top">
+  <header>
+    <a class="wordmark" href="./index.html">Prompty<svg viewBox="0 0 12 12" aria-hidden="true">
+      <linearGradient id="leaf"><stop stop-color="#ff9b45"/><stop offset="1" stop-color="#f35917"/></linearGradient>
+      <path d="M0 12Q1 1 12 0Q10.2 11 0 12" fill="url(#leaf)"/>
+    </svg></a>
+    <nav aria-label="Main">
+      <a href="./index.html">Home</a>
+      <a href="./simulator.html">Simulator</a>
+      <a href="https://github.com/L8ley/prompty">GitHub<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      </svg></a>
+    </nav>
+  </header>
+  <main class="manual">
+    <details id="contents" open>
+      <summary>Guide contents</summary>
+      <nav aria-label="Guide">
+        <a href="./guide.html">Getting started</a>
+        <a href="./using.html">Using Prompty</a>
+        <a href="./support.html">Support</a>
+        <a href="./developers.html" aria-current="page">Developers</a>
+        <div>
+          <a href="#source">Build from source</a>
+          <a href="#architecture">How it works</a>
+          <a href="#integrations">Agent integrations</a>
+          <a href="#development">Tests and checks</a>
+          <a href="#contributing">Contributing</a>
+        </div>
+      </nav>
+    </details>
+    <article class="chapters">
+      <h1>Developers</h1>
+      <p>Prompty runs a local Node.js host. You can try it in a browser, build the SwiftUI app or work on the display firmware separately.</p>
+      <section id="source">
+        <h2>Build from source</h2>
+        <p>For the Mac app, install Node.js 24 or later and CMake. Select full Xcode 26 or later for the SwiftUI compiler plugins and layered icon. Make sure the app can find Node in <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code>, <code>~/.local/bin</code> or its search path.</p>
+        <pre><code>git clone https://github.com/L8ley/prompty
+cd prompty
+npm ci
+npm run speech</code></pre>
+        <p>The <a href="https://github.com/L8ley/prompty/blob/main/host/speech/README.md">speech setup script</a> verifies whisper.cpp and the English base model, builds the worker and checks that the model loads. Look for <code>ready</code>. Restart the host after rebuilding speech.</p>
+        <p>You can now use the <a href="./using.html#terminal">browser controls</a> or build the app.</p>
+        <pre><code>npm run mac
+open mac/build/Prompty.app</code></pre>
+        <p>Open <strong>Projects</strong> and share a folder. This build uses your installed Node and speech worker. Run <code>npm run mac</code> again after changing the host or companion art.</p>
+        <h3>Firmware and distribution</h3>
+        <p>Use ESP-IDF 5.5.5 and the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md">firmware guide</a> for the standard Waveshare 1.75. Back up the board and check the flash layout before writing. The 1.75C is unsupported.</p>
+        <p>To bundle the runtime, speech worker and firmware installer, follow the <a href="https://github.com/L8ley/prompty/blob/main/mac/Distribution/README.md">disk image build instructions</a>. The development app doesn't include the USB installer.</p>
+      </section>
+      <section id="architecture">
+        <h2>How it works</h2>
+        <dl>
+          <dt>Conversation discovery</dt>
+          <dd><a href="https://github.com/L8ley/prompty/tree/main/host/agents">host/agents</a> reads loaded sessions and checks their real paths against shared folders. The <a href="https://github.com/L8ley/prompty/blob/main/host/controller.mjs">controller</a> checks the screen lock and publishes the selected conversation and available actions to connected clients.</dd>
+          <dt>Display and Mac app</dt>
+          <dd><a href="https://github.com/L8ley/prompty/tree/main/firmware/main">Firmware</a> draws the face and handles touch and BOOT. The board sends numbered 20 ms audio frames over Bluetooth LE. The <a href="https://github.com/L8ley/prompty/tree/main/mac/Bluetooth">Swift bridge</a> verifies the board, decodes IMA ADPCM to PCM and relays messages to the local host.</dd>
+          <dt>Speech and delivery</dt>
+          <dd>The <a href="https://github.com/L8ley/prompty/tree/main/host/speech">speech worker</a> streams provisional captions. On release it transcribes the entire recording. The host rechecks the target before handing the final text to the agent.</dd>
+          <dt>Browser and simulator</dt>
+          <dd>The <a href="https://github.com/L8ley/prompty/tree/main/web">browser client</a> talks to the same host over a local WebSocket. The <a href="./simulator.html">simulator</a> shares the companion artwork but uses sample sessions and never contacts an agent.</dd>
+        </dl>
+      </section>
+      <section id="integrations">
+        <h2>Add an agent integration</h2>
+        <p>Start with the <a href="https://github.com/L8ley/prompty/blob/main/host/agents/README.md">local agent connections guide</a>. Compare read-only Claude Code discovery with the version checks and delivery receipts in the Codex adapter.</p>
+        <ol>
+          <li>Read the agent's local listing. Pass its stable session identity and working directory to <a href="https://github.com/L8ley/prompty/blob/main/host/agents/sessions.mjs"><code>session()</code></a> so the existing project checks apply. Skip malformed and out-of-scope entries.</li>
+          <li>Connect discovery in <a href="https://github.com/L8ley/prompty/blob/main/host/agents/index.mjs"><code>createAgents()</code></a>. Start with no input actions. Map each known agent state to a state the clients already understand.</li>
+          <li>Before enabling writes, recheck the selected session, revision and <code>canSend()</code> at dispatch. Keep permission requests on the computer. Distinguish a confirmed receipt from a local forward. Never retry an uncertain send automatically.</li>
+        </ol>
+        <p>Test a valid session alongside a symlink outside the shared folder, a stale selection and a lost receipt. The <a href="https://github.com/L8ley/prompty/blob/main/host/agents/agents.test.mjs">agent tests</a> show how to simulate a CLI listing.</p>
+      </section>
+      <section id="development">
+        <h2>Tests and checks</h2>
+        <p>Run these at the repository root after speech setup. The Mac tests need macOS. The Codex test needs a <a href="./using.html#agents">supported Codex CLI</a> on your path.</p>
+        <pre><code>npm run check
+npm run test:mac
+npm run test:codex
+node host/speech/benchmark.mjs</code></pre>
+        <p>The Codex test uses a temporary home, a real app server and a scripted local model. The speech benchmark uses a public sample and measures local transcription only. See the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md#build-and-check">firmware checks</a> for native tests.</p>
+        <h3>Check on a paired board</h3>
+        <p>In a disposable project, start dictating while Codex works. Release after the reply finishes. Check for one message in the same terminal. Cancel another recording, then test with the Mac locked. Neither should send a message.</p>
+        <p>For site changes, run <code>bash docs/build.sh _site</code> with a new output directory. Open <code>_site/index.html</code> and check the guide and simulator at phone and desktop widths.</p>
+      </section>
+      <section id="contributing">
+        <h2>Contributing</h2>
+        <p>For a bug, <a href="https://github.com/L8ley/prompty/issues">check existing issues</a> and include the steps to reproduce, versions and board marking if relevant. Remove private links, conversation text and credentials. Never attach a flash backup.</p>
+        <p>Keep a <a href="https://github.com/L8ley/prompty/pulls">pull request</a> focused on one change. Explain how to verify it and say which checks ran on real hardware. For companion work, see the <a href="https://github.com/L8ley/prompty/blob/main/direction.md">original design proposal</a> and <a href="https://github.com/L8ley/prompty/blob/main/studies.png">character studies</a>.</p>
+      </section>
+    </article>
+  </main>
+  <footer>
+    <a href="#top">Back to top</a>
+    <a href="https://github.com/L8ley/prompty/blob/main/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

@@ -18,6 +18,7 @@ const assets = new Map([
   ['/', ['web/index.html', 'text/html']],
   ['/web/prompty.png', ['web/prompty.png', 'image/png']],
   ['/web/app.js', ['web/app.js', 'text/javascript']],
+  ['/web/simulator.js', ['web/simulator.js', 'text/javascript']],
   ['/web/companion.js', ['web/companion.js', 'text/javascript']],
   ['/web/style.css', ['web/style.css', 'text/css']],
   ['/web/live.css', ['web/live.css', 'text/css']],
@@ -34,7 +35,7 @@ function page(req, res) {
   const policy = { ...headers }
   if (path === 'simulator.html')
     policy['Content-Security-Policy'] =
-      "default-src 'self' 'unsafe-inline'; connect-src 'none'; frame-ancestors 'none'"
+      "default-src 'self'; connect-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
   const body = readFileSync(new URL('../' + path, import.meta.url))
   res.writeHead(200, { ...policy, 'Content-Type': mime + '; charset=utf-8' }).end(body)
 }

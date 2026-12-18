@@ -1,6 +1,6 @@
 # Prompty on the Waveshare 1.75
 
-This build targets the [standard ESP32-S3-Touch-AMOLED-1.75](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75) with a CO5300 panel, CST9217 touch, 16 MB flash and 8 MB octal PSRAM. Check the PCB marking. The 1.75C is untested.
+This build targets the [standard ESP32-S3-Touch-AMOLED-1.75](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75) with a CO5300 panel, CST9217 touch, 16 MB flash and 8 MB octal PSRAM. Check the PCB marking. The 1.75C is unsupported.
 
 ## Build and check
 

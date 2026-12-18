@@ -33,7 +33,7 @@ a:hover { color: #9c410c }
   display: grid;
   grid-template-columns: 53% 47%;
   align-items: center;
-  padding: clamp(66px, 7vw, 104px) 0;
+  padding: clamp(54px, 5.6vw, 80px) 0;
 }
 .hero::before {
   content: "";
@@ -97,10 +97,10 @@ p, dd { margin: 14px 0 0; color: #58574f; text-wrap: pretty }
 }
 figcaption { position: relative; margin-top: 44px; font-size: 15px; font-weight: 500 }
 .picker { padding: 4px; border-radius: 40px; background: #25221910 }
-.picker button { width: 100px; height: 38px; gap: 7px; border-radius: 24px }
+.picker button { width: 84px; height: 38px; gap: 7px; border-radius: 24px }
 .picker button:hover, #pause:hover { background: #ffffff66 }
 .picker button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #0002 }
-#pause { position: absolute; left: calc(100% + 8px); border-radius: 50%; width: 40px; height: 40px; color: #65635d }
+#pause { border-radius: 50%; width: 40px; height: 40px; color: #65635d }
 #pause[aria-label^="Pause"] path:last-child, #pause[aria-label^="Play"] path:first-child { display: none }
 .guide {
   display: grid;
@@ -149,7 +149,6 @@ footer { padding: 30px 0 42px; border-top: 1px solid var(--rule); flex-wrap: wra
   .start { padding: 8px 8px 8px 18px; gap: 14px }
   .dial { width: min(80%, 340px) }
   figcaption { margin-top: 32px }
-  .picker button { width: 85px }
   .guide > div p { max-width: none; margin-top: 12px }
   li::before { position: static; margin-right: 12px }
   h3 { display: inline; font-size: 27px }
@@ -162,52 +161,4 @@ footer { padding: 30px 0 42px; border-top: 1px solid var(--rule); flex-wrap: wra
   header nav { gap: 12px }
   header nav svg { display: none }
   .wordmark { font-size: 29px }
-}
-
-.manual {
-  display: grid;
-  grid-template-columns: 28% minmax(0, 66ch);
-  gap: 10%;
-  align-items: start;
-  padding: clamp(48px, 6vw, 90px) 0;
-}
-#contents { position: sticky; top: 42px }
-#contents h1 { font-size: clamp(44px, 5vw, 66px) }
-#contents nav {
-  display: grid;
-  gap: 0;
-  margin-top: 32px;
-  scroll-target-group: auto;
-}
-#contents a {
-  width: fit-content;
-  padding: 8px 0;
-  color: #66645c;
-  text-decoration: none;
-}
-#contents a:hover, #contents a:focus-visible { color: #994617; text-decoration: underline }
-#contents a:target-current { color: #994617; text-decoration: underline }
-.chapters { overflow-wrap: anywhere }
-.chapters section, .chapters h3, #contents { scroll-margin-top: 36px }
-.chapters section + section {
-  margin-top: 54px;
-  padding-top: 48px;
-  border-top: 1px solid var(--rule);
-}
-.chapters h2 { font-size: clamp(38px, 4.1vw, 54px); margin-bottom: 22px }
-.chapters h3 { display: block; margin-top: 32px; font-size: 28px }
-.chapters p, .chapters dd { line-height: 1.65; color: #4b4942 }
-.chapters code { font: .88em/1.5 Menlo, monospace }
-.chapters pre code { font: inherit }
-.expressions { display: block; width: 100%; height: auto; margin: 24px 0 18px }
-@media (max-width: 760px), (max-height: 580px) {
-  #contents { position: static }
-}
-@media (max-width: 760px) {
-  .manual { grid-template-columns: 100%; gap: 30px; padding: 36px 0 52px }
-  #contents nav { grid-template-columns: 1fr 1fr; margin-top: 18px; column-gap: 12px; font-size: 15px }
-  #contents a { padding: 9px 0 }
-  .chapters section, .chapters section + section { border-top: 1px solid var(--rule); padding-top: 34px }
-  .chapters section + section { margin-top: 36px }
-  .chapters h2 { margin-bottom: 15px }
 }

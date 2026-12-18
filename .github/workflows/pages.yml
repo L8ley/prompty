@@ -10,6 +10,7 @@ on:
       - mac/Artwork/Tuck.svg
       - simulator.html
       - web/companion.js
+      - web/simulator.js
       - web/style.css
       - web/prompty.png
   workflow_dispatch:

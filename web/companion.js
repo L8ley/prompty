@@ -291,15 +291,6 @@ function label(c,text,y,size,color='#f7f8fa',weight=500){
  c.fillStyle=color
  c.fillText(text,233,y)
 }
-function status(c,offline){
- c.save();c.translate(198,42)
- const ink=offline?'#faac88':'#b5c0c6'
- path(c,'M-7-6L7 6L0 12V-12L7-6L-7 6',null,ink,2.7)
- if(offline)path(c,'M-14-10L12 13',null,ink,3.7)
- const p=new Path2D();p.roundRect(44,-6,32,16,4);paint(c,p,null,ink,2)
- c.fillStyle=ink;c.fillRect(48,-2,19,8);c.fillRect(79,-2,2,8)
- c.restore()
-}
 function tipAngle(a,level){
  const [gx,,,tilt,,,swing]=a
  return tilt+gx*.015+swing*.36-level*.43
@@ -356,20 +347,11 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
  const {accent,draw:drawCompanion}=companions[who]
  const waiting=state===4,down=state===7,sleep=state===8
  const hasTallEars=drawCompanion===tuck
- if(view==='list'){
-  status(c,down)
-  label(c,'Sessions',92,28)
-  sessions.forEach((item,i)=>{
-   const y=150+i*84,on=session===item
-   if(on){const p=new Path2D();p.roundRect(62,y-41,342,80,40);paint(c,p,'#182324')}
-   oval(c,102,y,6,6,[accent,'#ffbf69','#b6a0fd'][i])
-   label(c,item.name,y-2,23,on?'#fff':'#dce0e0',550)
-   label(c,item.project+'  /  '+item.agent,y+23,18,'#a9b4bc')
-  })
-  path(c,'M223 395l10 10 10-10',null,'#9eaab3',3)
+ const detail=view==='detail'
+ if(session&&!session.live&&(view==='list'||detail)){
+  drawSamplePanel(c,session,view,accent)
   c.restore();return
  }
- const detail=['question','approval','detail'].includes(view)
  c.save()
  c.translate(233,detail?148:218)
  if(detail)c.scale(.53,.53)
@@ -396,32 +378,24 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
   c.fillRect(0,0,466,466)
  }
  if(sleep||!session){c.restore();return}
- if(!session.live)status(c,down)
+ if(!session.live)drawSampleStatus(c,session,down)
  if(detail){
   label(c,session.project+'  /  '+session.agent,243,20,'#b4bdc5')
   label(c,session.name,279,29,'#fff',580)
-  if(session.live){
-   label(c,session.caption,328,25,accent)
-  }else if(view==='question'){
-   label(c,'Run the full test suite?',326,25)
-   label(c,'Hold to reply',377,22,accent)
-  }else if(view==='approval'){
-   label(c,'Allow file changes?',324,25,'#ffca8a')
-   label(c,'Review on computer',375,21,'#f0f1f2')
-  }else{
-   label(c,[ 'Ready','Listening','Thinking','Running tests','Input needed','Turn finished','Tests failed','Reconnecting','Sleeping'][state],326,24,state===6?'#ff9480':accent)
-   label(c,down?'Host offline':'Bluetooth   ·   76%',374,18,'#a8b0ba')
-  }
+  label(c,session.caption,328,25,accent)
  }else if(state===1){
   for(let i=-12;i<=12;i++){
    const amp=2+level*(15+11*cos(i*2+t*13))*(1-Math.abs(i)/14)
    path(c,'M'+(233+i*8)+' '+(366-amp)+'v'+amp*2,null,accent,4)
   }
-  oval(c,167,408,6,6,'#ff7256')
-  label(c,'Listening',415,21,'#fff',550)
+  if(session.transcript){
+   oval(c,97,404,6,6,'#ff7256')
+   drawTranscript(c,session.transcript,false)
+  }else{
+   oval(c,167,408,6,6,'#ff7256')
+   label(c,'Listening',415,21,'#fff',550)
+  }
  }else{
-  const operation={transcribe:'Transcribing',send:'Sending',sent:'Sent',queued:'Queued for next turn'}[view]
-  const title=operation||(view==='permission'?'Review needed':null)||[session.name,'','Thinking','Running tests','Question ready','Turn finished','Tests failed','Reconnecting',''][state]
   const color=state===6?'#ff9e8a':waiting?'#ffd092':down?'#bac1c7':state===0?'#f5f6f6':accent
   if(waiting||state===6){
    const y=(hasTallEars?101:127)+sin(t*2)*3
@@ -430,9 +404,10 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,l
    label(c,waiting?'?':'!',y,29,color,600)
    c.restore()
   }
-  label(c,session.live?session.caption:title,378,27,color,560)
-  const subtitle=view==='send'||view==='sent'?'Run the full suite.':session.project+'  /  '+session.agent
-  label(c,session.live?session.subtitle:subtitle,410,19,'#aeb9c2')
+  if(session.live){
+   label(c,session.caption,378,27,color,560)
+   label(c,session.subtitle,410,19,'#aeb9c2')
+  }else drawSampleCaption(c,session,view,down,color)
  }
  c.restore()
 }
@@ -457,7 +432,11 @@ function change(i,panel='home'){
 }
 function render(){
  const blink=paused?0:Math.max(0,1-Math.abs(clock-nextBlink)/.092)
- const volume=state===1?paused?.52:voice:0
+ let volume=0
+ if(state===1){
+  volume=paused?.52:voice
+  if(paused&&!sessions[current].live)volume=sampleAmplitude()
+ }
  draw(ctx,who,state,view,sessions[current],pose,paused?1.45:phase,blink,volume,opacity,movement)
 }
 function glanceDelay(i){
