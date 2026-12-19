@@ -5,16 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Prompty</title>
         <sparkle:bundleIdentifier>com.l8ley.Prompty</sparkle:bundleIdentifier>
         <item>
-            <title>0.2.0</title>
-            <pubDate>Fri, 18 Dec 2026 19:35:31 -0500</pubDate>
-            <sparkle:version>6</sparkle:version>
-            <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+            <title>0.2.1</title>
+            <pubDate>Fri, 18 Dec 2026 22:03:30 -0500</pubDate>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/L8ley/prompty/releases/download/v0.2.0/Prompty-6-arm64.dmg" length="63051494" type="application/octet-stream" sparkle:edSignature="sdX4zxR+KbrFfTsqJorEeQgiXHkNSXu9ffzRHXVX6tT20NRGfquyWajNJKNZAWfWcbsKZUvvdrdYOswX3f2XBw=="></enclosure>
+            <enclosure url="https://github.com/L8ley/prompty/releases/download/v0.2.1/Prompty-7-arm64.dmg" length="63046885" type="application/octet-stream" sparkle:edSignature="6RoLovh4vdDdrx3G3tlLOBdabJObmPllkiaz4HfwVN1z91RAWuNo2h39Eofy0hWYQTXzng2dISYVTl1amXbMAA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZiKIJO6QvhYLiXO3jT4K+t7OS8GU/lJbtulH85asRzH1ZWcDh6ni5eyuxicbpEqk9TuO5i3GBKEpMvHhzfWUAg==
+edSignature: E0N71+SuoT4fxN+BiMfKCsh7QA9tIPgELS4OVvK2M/cMOuKJb9QQ/SwWQVfzxSK788onaIuEti0QsO6uLNzJAg==
 length: 1196
 -->
