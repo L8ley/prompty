@@ -16,14 +16,18 @@ import { listen } from '../server.mjs'
 const waitMs = 10_000
 const cleanupRetries = 3
 
-async function until(check) {
+async function until(check, description) {
   const deadline = Date.now() + waitMs
   do {
     const result = await check()
     if (result) return result
     await delay(50)
   } while (Date.now() < deadline)
-  assert.fail('Timed out waiting for ' + String(check))
+  assert.fail('Timed out waiting for ' + (description ?? String(check)))
+}
+
+function userInputs(turn) {
+  return turn.items.filter(item => item.type === 'userMessage').map(item => item.content[0].text)
 }
 
 async function dictate(agents, name, whileSpeaking) {
@@ -71,8 +75,10 @@ async function dictate(agents, name, whileSpeaking) {
     send({ type: 'end', utterance, frames })
     const result = await until(() => messages.find(m => ['sent', 'error'].includes(m.state)))
     assert.equal(result.state, 'sent', result.text)
-    checkTranscript(result.text)
-    return result.text
+    assert.equal(result.text, '')
+    const { text } = messages.find(m => m.state === 'sending')
+    checkTranscript(text)
+    return text
   } finally {
     board.terminate()
     await service.close()
@@ -86,14 +92,15 @@ test('a second client steers an existing turn, dictates over the authenticated M
   const provider = createServer(async (req, res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
-    requests.push(Buffer.concat(chunks).toString())
+    const body = Buffer.concat(chunks).toString()
+    requests.push(body)
     const id = String(requests.length)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const event = value => res.write('data: ' + JSON.stringify(value) + '\n\n')
     event({ type: 'response.created', response: { id } })
-    if (requests.at(-1).includes('hold-12') && !requests.at(-1).includes('steer-37')) return
-    if (requests.at(-1).includes('hold-voice') && !/fellow americans/i.test(requests.at(-1))) return
-    const item = requests.at(-1).includes('please-review') ? {
+    if (body.includes('hold-12') && !body.includes('steer-37')) return
+    if (body.includes('hold-voice') && !/fellow americans/i.test(body)) return
+    const item = body.includes('please-review') ? {
       id, type: 'function_call', call_id: 'approval-' + id, name: 'exec_command',
       arguments: JSON.stringify({ cmd: 'pwd', sandbox_permissions: 'require_escalated', justification: 'Show test cwd?' }),
     } : { id, type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Fixture reply. Run tests?' }] }
@@ -136,8 +143,12 @@ test('a second client steers an existing turn, dictates over the authenticated M
     owner.close()
     await agents.close()
   })
-  async function start(threadId, text) {
-    await owner.call('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }] })
+  async function start(threadId, text, cwd) {
+    await owner.call('turn/start', { threadId, cwd, input: [{ type: 'text', text, text_elements: [] }] })
+  }
+  async function readThread(threadId) {
+    const { thread } = await owner.call('thread/read', { threadId, includeTurns: true })
+    return thread
   }
   const { thread: first } = await owner.call('thread/start', { cwd: root })
   const { thread: second } = await owner.call('thread/start', { cwd: root })
@@ -154,15 +165,24 @@ test('a second client steers an existing turn, dictates over the authenticated M
   async function selected() {
     return (await agents.list()).find(row => row.id === id)
   }
+  function waitForSteering(text) {
+    return until(async () => {
+      const row = await selected()
+      return row.actions.includes('steer') && requests.some(body => body.includes(text)) && row
+    }, 'steering after ' + text)
+  }
+  function nextCompletedTurn(previous) {
+    return until(async () => {
+      const { lastCompletedTurn } = await selected()
+      return lastCompletedTurn !== previous && lastCompletedTurn
+    }, 'a completed turn after ' + previous)
+  }
   const initial = await selected()
   assert.equal(initial.detail, 'Fixture reply. Run tests?')
   assert.equal(initial.state, 'idle')
   const submit = (snapshot, mode, text) => agents.send({ id, revision: snapshot.revision, mode, text, canSend: () => true })
   assert.deepEqual(await submit(initial, 'send', 'hold-12'), { status: 'sent' })
-  const active = await until(async () => {
-    const row = await selected()
-    return row.actions.includes('steer') && requests.some(body => body.includes('hold-12')) && row
-  })
+  const active = await waitForSteering('hold-12')
   assert.ok(active.currentTurn)
   assert.equal(active.state, 'working')
   await assert.rejects(submit(initial, 'send', 'stale-59'))
@@ -171,52 +191,45 @@ test('a second client steers an existing turn, dictates over the authenticated M
   await assert.rejects(submit(active, 'steer', 'stale-59'))
   assert.ok(requests.some(body => ['same-name', 'Fixture reply', 'hold-12', 'steer-37'].every(text => body.includes(text))))
   assert.ok(!requests.some(body => body.includes('stale-59')))
-  const histories = await Promise.all([first, second].map(thread =>
-    owner.call('thread/read', { threadId: thread.id, includeTurns: true })))
-  assert.ok(histories.every(({ thread }) => thread.cwd === root))
-  assert.deepEqual(histories.map(({ thread }) => thread.turns.length).sort(), [1, 2])
-  const sent = histories.find(({ thread }) => thread.turns.length === 2).thread.turns[1]
-  assert.deepEqual(sent.items.filter(item => item.type === 'userMessage').map(item => item.content[0].text), ['hold-12', 'steer-37'])
-  const threadId = histories.find(h => h.thread.turns.length === 2).thread.id
+  const histories = await Promise.all([readThread(first.id), readThread(second.id)])
+  assert.ok(histories.every(thread => thread.cwd === root))
+  assert.deepEqual(histories.map(thread => thread.turns.length).sort(), [1, 2])
+  const { id: threadId, turns } = histories.find(thread => thread.turns.length === 2)
+  assert.deepEqual(userInputs(turns[1]), ['hold-12', 'steer-37'])
+  const beforeArchive = await selected()
+  await assert.rejects(agents.send({
+    id, revision: beforeArchive.dictation, mode: 'dictate', text: 'stale-59',
+    async canSend() {
+      await owner.call('thread/archive', { threadId })
+      await owner.call('thread/unarchive', { threadId })
+      await owner.call('thread/resume', { threadId, excludeTurns: true })
+      return true
+    },
+  }), /Nothing sent/)
+  assert.notEqual((await selected()).dictation, beforeArchive.dictation)
   await start(threadId, 'hold-voice')
-  const working = await until(async () => {
-    const row = await selected()
-    return row.actions.includes('steer') && requests.some(body => body.includes('hold-voice')) && row
-  })
+  const working = await waitForSteering('hold-voice')
   const steering = await dictate(agents, initial.name)
   await until(async () => (await selected()).lastCompletedTurn === working.currentTurn)
-  const steered = await owner.call('thread/read', { threadId, includeTurns: true })
-  assert.equal(steered.thread.turns.length, 3)
-  const messages = steered.thread.turns.at(-1).items.filter(item => item.type === 'userMessage')
-  assert.deepEqual(messages.map(item => item.content[0].text), ['hold-voice', steering])
+  const steered = await readThread(threadId)
+  assert.equal(steered.turns.length, 3)
+  assert.deepEqual(userInputs(steered.turns.at(-1)), ['hold-voice', steering])
 
   const transcript = await dictate(agents, initial.name)
-  await until(async () => {
-    const row = await selected()
-    return row.lastCompletedTurn && row.lastCompletedTurn !== working.currentTurn
-  })
-  const dictated = await owner.call('thread/read', { threadId, includeTurns: true })
-  assert.equal(dictated.thread.turns.length, 4)
-  const inputs = dictated.thread.turns.at(-1).items.filter(item => item.type === 'userMessage')
-  assert.deepEqual(inputs.map(item => item.content[0].text), [transcript])
-  const previous = await selected()
+  const previous = await nextCompletedTurn(working.currentTurn)
+  const dictated = await readThread(threadId)
+  assert.equal(dictated.turns.length, 4)
+  assert.deepEqual(userInputs(dictated.turns.at(-1)), [transcript])
+
   let intervening
   const followUp = await dictate(agents, initial.name, async () => {
     await start(threadId, 'typed during dictation')
-    intervening = await until(async () => {
-      const row = await selected()
-      return row.lastCompletedTurn !== previous.lastCompletedTurn && row.lastCompletedTurn
-    })
+    intervening = await nextCompletedTurn(previous)
   })
-  await until(async () => {
-    const row = await selected()
-    return row.lastCompletedTurn && row.lastCompletedTurn !== intervening
-  })
-  const updated = await owner.call('thread/read', { threadId, includeTurns: true })
-  assert.equal(updated.thread.turns.length, 6)
-  const lastInputs = updated.thread.turns.slice(-2).flatMap(turn => turn.items)
-    .filter(item => item.type === 'userMessage').map(item => item.content[0].text)
-  assert.deepEqual(lastInputs, ['typed during dictation', followUp])
+  await nextCompletedTurn(intervening)
+  const updated = await readThread(threadId)
+  assert.equal(updated.turns.length, 6)
+  assert.deepEqual(updated.turns.slice(-2).map(userInputs), [['typed during dictation'], [followUp]])
 
   const idle = await selected()
   await submit(idle, 'send', 'please-review')
@@ -229,5 +242,32 @@ test('a second client steers an existing turn, dictates over the authenticated M
   await dictate(agents, initial.name)
   assert.equal((await selected()).state, 'approval')
   assert.ok(!events.includes('serverRequest/resolved'))
+
+  const other = sessions[1]
+  const otherId = histories.find(thread => thread.id !== threadId).id
+  await agents.select(other.id)
+  const { dictation } = (await agents.list()).find(row => row.id === other.id)
+  const dictateAfterTurn = cwd => {
+    let intervened = false
+    return agents.send({
+      id: other.id, revision: dictation, mode: 'dictate', text: 'pinned reply',
+      async canSend() {
+        if (intervened) return true
+        intervened = true
+        await start(otherId, 'typed while checking access', cwd)
+        await until(async () => (await readThread(otherId)).status.type === 'idle')
+        return true
+      },
+    })
+  }
+  assert.deepEqual(await dictateAfterTurn(root), { status: 'sent' })
+  await until(async () => (await readThread(otherId)).status.type === 'idle')
+  const project = root + '/other'
+  await mkdir(project)
+  await assert.rejects(dictateAfterTurn(project), /Nothing sent/)
+  const changed = await readThread(otherId)
+  assert.equal(changed.cwd, project)
+  const received = changed.turns.flatMap(userInputs)
+  assert.deepEqual(received, ['same-name', 'typed while checking access', 'pinned reply', 'typed while checking access'])
   assert.deepEqual(errors, [])
 })

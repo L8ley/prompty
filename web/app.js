@@ -38,7 +38,7 @@ let socket,
   retryMs = 500,
   reconnect
 let resultTimer,
-  result = '',
+  result,
   draftTarget
 const selected = () => snapshot?.sessions.find((s) => s.id === snapshot.selected)
 const sampleAmplitude = () => level
@@ -76,7 +76,7 @@ function paintFace() {
   const session = sessions[0]
   session.agent = item?.agent ?? ''
   session.approval = item?.state === 'approval'
-  session.caption = result || (job ? job.phase : status)
+  session.caption = result?.caption || (job ? job.phase : status)
   session.subtitle = item ? fit(item.name, 252, 20) : ''
   let poseIndex = item ? statuses[item.state] : snapshot ? 0 : 7
   if (job) poseIndex = job.phase === 'Listening' ? 1 : 2
@@ -189,15 +189,15 @@ function clearTranscript() {
 
 function complete(message, caption = '') {
   const keepTranscript = caption && job && !job.typed && job.id === selected()?.id
+  result = job?.released || job?.typed ? { id: job.id, caption } : undefined
   if (job) cleanCapture(job)
   job = undefined
   if (!keepTranscript) clearTranscript()
   notice = message
-  result = caption
   clearTimeout(resultTimer)
   if (caption)
     resultTimer = setTimeout(() => {
-      result = ''
+      result = undefined
       notice = ''
       clearTranscript()
       paintFace()
@@ -246,16 +246,18 @@ function applySnapshot(next) {
   const item = selected()
   if (previous?.id !== item?.id || snapshot.message) {
     clearTranscript()
-    result = ''
-    notice = ''
-    clearTimeout(resultTimer)
+    if (!result || (item && item.id !== result.id)) {
+      result = undefined
+      notice = ''
+      clearTimeout(resultTimer)
+    }
   }
   if (draftTarget && (draftTarget.id !== item?.id || draftTarget.revision !== item?.revision)) {
     draft.value = ''
     draftTarget = undefined
     notice = 'Conversation changed. Draft discarded.'
   }
-  if (snapshot.message && job) complete(snapshot.message)
+  if (snapshot.message && job && !job.released && !job.typed) complete(snapshot.message)
   renderThreads()
   paintFace()
 }
@@ -298,7 +300,8 @@ function startJob(phase) {
   const { id, voiceRevision } = selected()
   clearTranscript()
   clearTimeout(resultTimer)
-  notice = result = ''
+  notice = ''
+  result = undefined
   job = { id, voiceRevision, utterance: crypto.randomUUID(), phase }
   return job
 }

@@ -15,7 +15,7 @@ python -m unittest discover -s tests -v
   json="$IDF_PATH/components/json/cJSON"
   cc -std=c11 -Wall -Wextra -Werror -Imain tests/motion_test.c main/sprites.c -lz -o build/motion_test
   build/motion_test
-  for name in controls protocol wire; do
+  for name in controls capture protocol wire; do
     cc -std=c11 -Wall -Wextra -Werror -Imain -I"$json" "tests/${name}_test.c" "$json/cJSON.c" -lm -o "build/${name}_test"
     "build/${name}_test"
   done
@@ -95,8 +95,8 @@ Follow the [Mac pairing instructions](https://l8ley.github.io/prompty/guide.html
 - Tap the companion to say hello. Hold a finger on the home screen to switch between Pip and Tuck. A local choice before pairing lasts until reboot or a host snapshot.
 - Swipe down from the top edge to see Bluetooth and battery status, adjust brightness or choose a companion. Swipe up to dismiss. Sleep keeps the display dark until you tap to wake it. The board saves brightness on release and restores it at startup.
 - Swipe up and tap a session to select it. Swipe vertically to page through groups of three. Swipe down on the first page or tap the bottom chevron to leave. An amber point indicates another session needs attention.
-- Hold BOOT to speak after the target appears. Release to submit. Tap while holding to discard. Leave BOOT released during reset. Approvals stay on the computer.
-- Tap to wake a dim or dark screen. The display dims after 20 seconds on battery or two minutes on USB and goes dark after 35 seconds or five minutes respectively. The processor stays awake for updates. The battery icon uses the AXP2101 gauge. Prompty leaves charger settings untouched.
+- Hold BOOT to speak to the selected conversation. Its name appears at the top while you record. Release to submit or tap while holding to discard. Leave BOOT released during reset. Approvals stay on the computer.
+- After automatic dimming, tap to wake the display or hold BOOT to wake it and start recording in one press. The display dims after 20 seconds on battery or two minutes on USB and goes dark after 35 seconds or five minutes respectively. The processor stays awake for updates. The battery icon uses the AXP2101 gauge. Prompty leaves charger settings untouched.
 
 While you speak, the newest words slide into view. The left edge fades when the line fills up. A correction to earlier words keeps the end in place. After release, the display briefly shows up to the last two lines of the final transcript. The agent receives the full prompt. Long questions are clipped and glyph coverage is limited to the bundled Montserrat fonts.
 

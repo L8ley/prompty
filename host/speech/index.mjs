@@ -20,11 +20,50 @@ const retry = new Map([
 ])
 
 export async function createSpeech({ onError, executable = join(cache, 'prompty-speech') } = {}) {
+  let worker = startWorker(executable, recover)
+  let onChange
+  let canRecover = true
+  let closed = false
+
+  async function recover() {
+    onChange?.()
+    onError?.(new Error('Speech worker stopped.'))
+    // A replacement that dies before its first recording must not cause a restart loop.
+    if (!canRecover || closed) return
+    canRecover = false
+    worker = startWorker(executable, recover)
+    try {
+      await worker.ready
+    } catch (error) {
+      if (!closed) onError?.(error)
+      return
+    }
+    onChange?.()
+  }
+
+  await worker.ready
+  return {
+    get maxSeconds() { return worker.maxSeconds },
+    onChange(listener) { onChange = listener },
+    begin(options) {
+      const recording = worker.begin(options)
+      canRecover = true
+      return recording
+    },
+    close() {
+      closed = true
+      worker.close()
+    },
+  }
+}
+
+function startWorker(executable, onFailure) {
   const worker = spawn(executable, [join(cache, model.filename)], {
     stdio: ['pipe', 'pipe', 'ignore'],
   })
   let active, pending, timer
   let closed = false
+  let maxSeconds = 0
 
   function close() {
     if (closed) return
@@ -38,7 +77,7 @@ export async function createSpeech({ onError, executable = join(cache, 'prompty-
   function failed() {
     if (closed) return
     close()
-    onError?.(new Error(unavailable))
+    if (maxSeconds) onFailure()
   }
 
   function response() {
@@ -58,15 +97,17 @@ export async function createSpeech({ onError, executable = join(cache, 'prompty-
     pending.resolve(line)
     pending = undefined
   })
-  const ready = /^ready ([1-9]\d*)$/.exec(await response())
-  if (!ready) {
-    close()
-    throw new Error(unavailable)
-  }
-  const maxSeconds = Number(ready[1])
+  const ready = response().then(line => {
+    const match = /^ready ([1-9]\d*)$/.exec(line)
+    if (closed || !match) {
+      close()
+      throw new Error(unavailable)
+    }
+    maxSeconds = Number(match[1])
+  })
 
   function begin({ sampleRate, onPartial }) {
-    if (closed) throw new Error(unavailable)
+    if (closed || !maxSeconds) throw new Error(unavailable)
     if (active) throw new Error('Already recording.')
     if (![16000, 24000].includes(sampleRate)) throw new Error('Unsupported sample rate.')
     const pcm = Buffer.alloc(sampleRate * 2 * maxSeconds)
@@ -158,5 +199,5 @@ export async function createSpeech({ onError, executable = join(cache, 'prompty-
     return recording
   }
 
-  return { begin, close, maxSeconds }
+  return { begin, close, ready, get maxSeconds() { return closed ? 0 : maxSeconds } }
 }

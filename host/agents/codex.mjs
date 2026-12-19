@@ -97,16 +97,17 @@ async function hasOpenQuestions(client, { questions, onError }, threadId, turn) 
   return pending.size > 0
 }
 
-async function inspect(client, entry, metadata, turn, { generation, revision, allowIdle }) {
+async function inspect(client, entry, metadata, turn, { generation, pin, allowIdle }) {
   const threadId = metadata.id
+  const { epoch, runtime } = pin
   const { thread } = await client.call('thread/read', { threadId })
   if (thread?.id !== threadId || thread.cwd !== metadata.cwd || thread.parentThreadId ||
       thread.sessionId !== metadata.sessionId) return
   const state = activity(thread.status)
   if (!state) return
   const row = { ...entry, state }
-  const epoch = revision(threadId)
-  row.revision = handle(generation, entry.id, epoch, turn?.id, turn?.status, state)
+  const sessionKey = handle(generation, entry.id, thread.sessionId, runtime)
+  row.revision = handle(sessionKey, epoch, turn?.id, turn?.status, state)
   const destination = { threadId, turnId: turn?.id, epoch, row }
   if (state === 'approval' || state === 'waiting') {
     row.detail = state === 'approval' ? 'Review on your computer' : 'Answer on your computer'
@@ -116,8 +117,9 @@ async function inspect(client, entry, metadata, turn, { generation, revision, al
   const environments = thread.environments
   const local = environments?.length === 1 && environments[0].environmentId === 'local' &&
     environments[0].cwd === thread.cwd
-  const writable = local && client.canWrite && thread.canAcceptDirectInput === true
-  if (writable && allowIdle) row.dictation = handle(generation, entry.id, thread.sessionId)
+  const writable = local && client.canWrite && thread.canAcceptDirectInput === true &&
+    typeof thread.sessionId === 'string' && thread.sessionId.length > 0
+  if (writable && allowIdle) row.dictation = sessionKey
   const token = handle(generation, entry.id, turn.id)
   if (turn.items.some(item => restricted.has(item.type))) return destination
 
@@ -138,11 +140,12 @@ async function inspect(client, entry, metadata, turn, { generation, revision, al
 // Already-loaded threads accept input directly. Resuming could reopen an unloaded
 // thread and would make this client a recipient for native approval requests.
 export async function discover(client, options) {
-  const { roots, selected, generation, questions } = options
+  const { roots, selected, generation, questions, onlyThreadId } = options
   const rows = []
   const loaded = new Set()
   let target
-  for await (const ids of pages(client, 'thread/loaded/list')) {
+  for await (const page of pages(client, 'thread/loaded/list')) {
+    const ids = onlyThreadId ? page.filter(id => id === onlyThreadId) : page
     if (!ids.length) continue
     if (!ids.every(id => typeof id === 'string' && uuid.test(id))) throw new Error('Invalid thread ID')
     const params = { includedThreadIds: ids, currentAccountOnly: true, useStateDbOnly: true }
@@ -157,6 +160,7 @@ export async function discover(client, options) {
         if (!entry) continue
         if (thread.status.type === 'active') loaded.add(thread.id)
         const isSelected = entry.id === selected
+        if (isSelected) options.pin.threadId = thread.id
         let row = { ...entry, state, revision: handle(generation, thread.id, state) }
         if (isSelected || (questions && thread.status.type === 'active')) {
           const { data } = await client.call('thread/turns/list', {
@@ -178,6 +182,7 @@ export async function discover(client, options) {
         rows.push(row)
       }
     }
+    if (onlyThreadId) break
   }
   if (questions) {
     for (const id of questions.keys()) if (!loaded.has(id)) questions.delete(id)

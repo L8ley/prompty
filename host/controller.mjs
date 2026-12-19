@@ -2,7 +2,8 @@ import { createHmac, randomBytes } from 'node:crypto'
 
 const maxSessions = 12
 const frameMs = 20
-const releaseGraceMs = 2000
+// The board can drain for 3 s, then finish a Bluetooth packet and cross the Mac relay.
+const transportGraceMs = 5000
 const finalizationTimeoutMs = 30_000
 const maxUtteranceIds = 4096
 const deviceVoiceBytes = 512
@@ -29,11 +30,11 @@ function displayName(name) {
 }
 
 export function createController({ agents, speech, isUnlocked, preferences, save }) {
-  const recordingLimitMs = speech ? speech.maxSeconds * 1000 : 0
-  const maxFrames = recordingLimitMs / frameMs
+  const recordingLimitMs = () => speech ? speech.maxSeconds * 1000 : 0
   const clients = new Set()
   const nonce = randomBytes(32)
   const used = new Set()
+  let lockEpoch = 0
   let sessions = [],
     selected = null,
     preferred,
@@ -55,13 +56,14 @@ export function createController({ agents, speech, isUnlocked, preferences, save
   }
 
   function snapshot() {
+    const limit = recordingLimitMs()
     return {
       type: 'snapshot',
       ...preferences,
       selected,
       message: failure,
-      speech: !!speech,
-      recordingLimitMs,
+      speech: limit > 0,
+      recordingLimitMs: limit,
       providers: agents.status?.(),
       device: [...clients].some((client) => client.source === 'device'),
       sessions: sessions.map((s) => ({
@@ -73,7 +75,7 @@ export function createController({ agents, speech, isUnlocked, preferences, save
         name: displayName(s.name),
         state: s.state,
         detail: clip(s.detail, 160),
-        canTalk: !!modeFor(s, true) && !!speech,
+        canTalk: limit > 0 && !!modeFor(s, true),
         canType: !!modeFor(s),
       })),
     }
@@ -105,7 +107,7 @@ export function createController({ agents, speech, isUnlocked, preferences, save
 
   function report(job, state, text = '') {
     if (!clients.has(job.client)) return
-    const transcript = ['partial', 'sending', 'sent', 'forwarded'].includes(state)
+    const transcript = state === 'partial' || state === 'sending'
     const limit = transcript && job.client.source === 'browser' ? maxPromptChars * 4 : deviceVoiceBytes
     job.client.send({ type: 'voice', utterance: job.utterance, state, text: clip(text, limit, transcript) })
   }
@@ -118,6 +120,12 @@ export function createController({ agents, speech, isUnlocked, preferences, save
     report(job, state, text)
   }
 
+  speech?.onChange?.(() => {
+    if (!speech.maxSeconds && (recording?.input || recording?.pending))
+      stop(recording, 'error', 'Speech interrupted. Nothing sent.')
+    publish()
+  })
+
   async function verifyAccess() {
     try {
       if (await isUnlocked()) return true
@@ -125,6 +133,7 @@ export function createController({ agents, speech, isUnlocked, preferences, save
     } catch {
       failure = 'Could not verify the computer is unlocked.'
     }
+    lockEpoch++
     unlocked = false
     sessions = []
     selected = null
@@ -136,9 +145,10 @@ export function createController({ agents, speech, isUnlocked, preferences, save
 
   async function scan() {
     try {
+      const epoch = lockEpoch
       if (!(await verifyAccess())) return
       const rows = await agents.list()
-      if (!(await verifyAccess())) return
+      if (!(await verifyAccess()) || epoch !== lockEpoch) return
       unlocked = true
       failure = ''
       const available = rows.map((s) => ({
@@ -194,36 +204,58 @@ export function createController({ agents, speech, isUnlocked, preferences, save
     if (!unlocked || !mode || session.handle !== message.id || token !== message.revision) {
       throw new Error(changed)
     }
+    const limit = recordingLimitMs()
+    if (voice && (!limit || ![16000, 24000].includes(message.sampleRate)))
+      throw new Error('Speech is unavailable.')
     if (used.size >= maxUtteranceIds) used.delete(used.values().next().value)
     used.add(message.utterance)
     const job = { client, session, mode, utterance: message.utterance, frames: 0 }
     recording = job
-    if (message.type === 'prompt') return job
-    const { sampleRate } = message
-    if (!speech || ![16000, 24000].includes(sampleRate)) throw new Error('Speech is unavailable.')
-    job.frameBytes = (sampleRate * 2 * frameMs) / 1000
-    job.input = speech.begin({
-      sampleRate,
-      onPartial(text) {
-        if (recording === job && !job.released) report(job, 'partial', text)
-      },
-    })
-    job.timer = setTimeout(() => stop(job, 'error', 'Recording timed out.'), recordingLimitMs + releaseGraceMs)
-    report(job, 'listening')
+    if (voice) {
+      job.maxFrames = limit / frameMs
+      job.frameBytes = (message.sampleRate * 2 * frameMs) / 1000
+      job.timer = setTimeout(() => stop(job, 'error', 'Recording timed out.'), limit + transportGraceMs)
+      // The browser can stream and release before the Mac finishes checking access.
+      job.pending = []
+      void listen(job, message.sampleRate)
+    }
     return job
+  }
+
+  async function listen(job, sampleRate) {
+    try {
+      if (!(await verifyAccess()) || !sameTarget(job)) return stop(job, 'error', changed)
+      let latestPreview = 0
+      job.input = speech.begin({
+        sampleRate,
+        async onPartial(text) {
+          const preview = ++latestPreview
+          if (await verifyAccess() && preview === latestPreview && sameTarget(job) && !job.released)
+            report(job, 'partial', text)
+        },
+      })
+      for (const frame of job.pending) job.input.push(frame)
+      job.pending = undefined
+      if (job.released) void finish(job)
+      else report(job, 'listening')
+    } catch (error) {
+      stop(job, 'error', error.message)
+    }
   }
 
   function audio(job, frame) {
     // A canceled recording can still have frames in transit. Preserve the original reason.
-    if (!job?.input || job.released) return
-    if (job.frames >= maxFrames) throw new Error('Recording limit reached. Try a shorter prompt.')
+    if (!job || job.released) return
+    if (job.frames >= job.maxFrames) throw new Error('Recording limit reached. Try a shorter prompt.')
     if (frame.length !== 4 + job.frameBytes || frame.readUInt32LE(0) !== job.frames) throw new Error(invalidAudio)
-    job.input.push(frame.subarray(4))
+    if (job.pending) job.pending.push(frame.subarray(4))
+    else job.input.push(frame.subarray(4))
     job.frames++
   }
 
   async function finish(job, typed) {
     job.released = true
+    if (job.pending) return
     clearTimeout(job.timer)
     job.timer = setTimeout(() => stop(job, 'error', 'Transcription timed out.'), finalizationTimeoutMs)
     try {
@@ -234,11 +266,8 @@ export function createController({ agents, speech, isUnlocked, preferences, save
       if (typeof text !== 'string' || !text.trim() || text.length > maxPromptChars || text.includes('\0')) {
         return stop(job, 'error', 'No usable prompt. Please try again.')
       }
-      await refresh()
+      if (job.mode !== 'dictate') await refresh()
       if (!sameTarget(job)) return stop(job, 'error', changed)
-      clearTimeout(job.timer)
-      job.sending = true
-      report(job, 'sending', text)
       const { id, revision, dictation } = job.session
       const result = await agents.send({
         id,
@@ -246,8 +275,13 @@ export function createController({ agents, speech, isUnlocked, preferences, save
         mode: job.mode,
         text: text.trim(),
         canSend: async () => (await verifyAccess()) && sameTarget(job),
+        onDispatch() {
+          clearTimeout(job.timer)
+          job.sending = true
+          report(job, 'sending', text)
+        },
       })
-      stop(job, result.status, text)
+      stop(job, result.status)
       await refresh()
     } catch (error) {
       stop(job, 'error', error.message)
@@ -263,6 +297,8 @@ export function createController({ agents, speech, isUnlocked, preferences, save
       if (source === 'control' && message?.type !== 'select' && message?.type !== 'companion')
         return send({ type: 'error', message: 'Use the device for dictation.' })
       const job = recording?.client === client ? recording : undefined
+      const startsJob = message?.type === 'begin' || message?.type === 'prompt'
+      if (startsJob && job && job.utterance === message.utterance) return
       try {
         if (Buffer.isBuffer(message)) return audio(job, message)
         if (!message || typeof message !== 'object') throw new Error('Invalid message.')
@@ -317,9 +353,8 @@ export function createController({ agents, speech, isUnlocked, preferences, save
             throw new Error('Unknown message.')
         }
       } catch (error) {
-        const active = recording
-        if (active?.client === client && !active.sending) return stop(active, 'error', error.message)
         const utterance = message?.utterance
+        if (job && !startsJob && !job.sending) return stop(job, 'error', error.message)
         if (isUtterance(utterance)) return report({ client, utterance }, 'error', error.message)
         send({ type: 'error', message: clip(error.message, 120) })
       }

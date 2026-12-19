@@ -26,7 +26,7 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
   }
   const turn = { id: randomUUID(), items: [], status: 'inProgress' }
   const writes = [], errors = []
-  const boundary = { env, root, thread, turn, writes, errors }
+  const boundary = { env, root, thread, turn, writes, errors, unreadableIds: [] }
   ws.on('connection', socket => {
     boundary.socket = socket
     socket.on('message', frame => {
@@ -35,8 +35,15 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
       switch (method) {
         case 'initialize': result = { userAgent: boundary.userAgent ?? 'prompty/0.178.0 (fixture)' }; break
         case 'initialized': return
-        case 'thread/loaded/list': result = { data: boundary.unloaded ? [] : [thread.id] }; break
-        case 'thread/list': result = { data: [thread] }; break
+        case 'thread/loaded/list':
+          result = { data: boundary.unloaded ? [] : [thread.id, ...boundary.unreadableIds] }
+          break
+        case 'thread/list':
+          if (params.includedThreadIds.some(id => boundary.unreadableIds.includes(id))) {
+            return socket.send(JSON.stringify({ id, error: { code: -32603 } }))
+          }
+          result = { data: boundary.hidden && params.currentAccountOnly ? [] : [thread] }
+          break
         case 'thread/turns/list': result = { data: [turn] }; break
         case 'thread/items/list': {
           if (boundary.historyError) return socket.send(JSON.stringify({ id, error: { code: -32602 } }))
@@ -45,7 +52,10 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
           result = { data: items.slice(start).map(item => ({ turnId: turn.id, item })) }
           break
         }
-        case 'thread/read': result = { thread }; break
+        case 'thread/read':
+          boundary.onRead?.()
+          result = { thread }
+          break
         case 'turn/start':
         case 'turn/steer':
           writes.push({ method, params })
@@ -55,6 +65,9 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
         default: assert.fail('Unexpected RPC ' + method)
       }
       socket.send(JSON.stringify({ id, result }))
+      if (method === 'thread/read' && boundary.closeAfterRead) {
+        socket.send(JSON.stringify({ method: 'thread/closed', params: { threadId: thread.id } }))
+      }
     })
   })
   const agents = createAgents({
@@ -72,9 +85,14 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
     await agents.select(row.id)
     return (await agents.list())[0]
   }
-  boundary.send = (row, overrides) => agents.send({
-    id: row.id, revision: row.revision, mode: 'steer', text: 'Change this', canSend: () => true, ...overrides,
+  boundary.send = (row, mode = 'steer', canSend = () => true) => agents.send({
+    id: row.id, revision: mode === 'dictate' ? row.dictation : row.revision, mode, text: 'Change this', canSend,
   })
+  boundary.notify = async (method, status) => {
+    boundary.socket.send(JSON.stringify({ method, params: { threadId: thread.id, status } }))
+    // Wait for a round trip so the client sees the event before the access check returns.
+    await agents.list()
+  }
   return boundary
 }
 
@@ -101,7 +119,7 @@ test('rechecks current status before sending and hides unrelated content', async
     assert.equal(blocked.state, state)
     assert.deepEqual(blocked.actions, [])
     await assert.rejects(send(row))
-    await assert.rejects(send(blocked, { mode: 'send' }))
+    await assert.rejects(send(blocked, 'send'))
   }
   thread.status.activeFlags = []
   for (const type of ['enteredReviewMode', 'contextCompaction']) {
@@ -109,9 +127,9 @@ test('rechecks current status before sending and hides unrelated content', async
     await assert.rejects(send(row))
   }
   turn.items = []
-  await assert.rejects(send(row, { canSend: () => false }))
-  await assert.rejects(send(row, { mode: 'queue' }))
-  await assert.rejects(send(row, { mode: 'send' }))
+  await assert.rejects(send(row, 'steer', () => false))
+  await assert.rejects(send(row, 'queue'))
+  await assert.rejects(send(row, 'send'))
   turn.id = randomUUID()
   await assert.rejects(send(row))
   assert.deepEqual(writes, [])
@@ -236,10 +254,9 @@ test('unknown Codex activity flags do not signal a question or authorize steerin
 })
 
 test('dictation uses one ordinary input on the selected Codex thread in every turn state', async t => {
-  const { selected, send, thread, turn, writes } = await setup(t)
+  const { agents, selected, send, thread, turn, writes } = await setup(t)
   const row = await selected()
   assert.ok(row.dictation)
-  const prompt = { mode: 'dictate', revision: row.dictation }
   for (const status of [
     { type: 'idle' },
     { type: 'active', activeFlags: [] },
@@ -249,19 +266,104 @@ test('dictation uses one ordinary input on the selected Codex thread in every tu
     thread.status = status
     turn.status = status.type === 'idle' ? 'completed' : 'inProgress'
     turn.id = randomUUID()
-    await send(row, prompt)
+    await send(row, 'dictate')
     assert.deepEqual(writes.splice(0), [{
       method: 'turn/start',
       params: { threadId: thread.id, input: [{ type: 'text', text: 'Change this', text_elements: [] }] },
     }])
   }
-  await assert.rejects(send(row, { ...prompt, canSend: () => false }))
+  await assert.rejects(send(row, 'dictate', () => false))
   thread.sessionId = randomUUID()
-  await assert.rejects(send(row, prompt))
+  await assert.rejects(send(row, 'dictate'))
+  thread.sessionId = ''
+  thread.status.activeFlags = []
+  const [unverified] = await agents.list()
+  assert.equal(unverified.dictation, undefined)
+  assert.deepEqual(unverified.actions, [])
+  thread.sessionId = randomUUID()
   thread.canAcceptDirectInput = false
-  await assert.rejects(send(row, { mode: 'dictate', revision: undefined }))
+  await assert.rejects(send({ ...row, dictation: undefined }, 'dictate'))
   assert.deepEqual(writes, [])
 })
+
+test('dictation checks only the pinned thread and still requires account and project access', async t => {
+  const fixture = await setup(t)
+  const { selected, thread, root, send, writes } = fixture
+  const row = await selected()
+  fixture.unreadableIds.push(randomUUID())
+  assert.deepEqual(await send(row, 'dictate'), { status: 'sent' })
+  fixture.hidden = true
+  await assert.rejects(send(row, 'dictate'), /Nothing sent/)
+  fixture.hidden = false
+  thread.cwd = root + '/outside'
+  thread.environments[0].cwd = thread.cwd
+  await symlink('/tmp', thread.cwd)
+  await assert.rejects(send(row, 'dictate'), /Nothing sent/)
+  assert.deepEqual(writes.map(write => write.params.threadId), [thread.id])
+})
+
+test('a status change during the final access check keeps dictation and invalidates a typed draft', async t => {
+  const { selected, notify, thread, turn, send, writes } = await setup(t)
+  const row = await selected()
+  const changeTurn = async (canAcceptDirectInput = true) => {
+    turn.id = randomUUID()
+    thread.canAcceptDirectInput = canAcceptDirectInput
+    await notify('thread/status/changed', thread.status)
+    return true
+  }
+  await assert.rejects(send(row, 'steer', changeTurn), /Nothing sent/)
+  let remainingTurns = 2
+  const advanceTurns = () => remainingTurns-- > 0 ? changeTurn() : true
+  assert.deepEqual(await send(row, 'dictate', advanceTurns), { status: 'sent' })
+  await assert.rejects(send(row, 'dictate', () => changeTurn(false)), /Nothing sent/)
+  assert.deepEqual(writes.map(write => [write.method, write.params.threadId]), [['turn/start', thread.id]])
+})
+
+test('revoking access while checking an intervening turn prevents dispatch', async t => {
+  const fixture = await setup(t)
+  const { selected, notify, thread, send, writes } = fixture
+  const row = await selected()
+  let unlocked = true
+  const canSend = async () => {
+    if (!unlocked) return false
+    await notify('thread/status/changed', thread.status)
+    fixture.onRead = () => { unlocked = false }
+    return true
+  }
+  await assert.rejects(send(row, 'dictate', canSend), /Nothing sent/)
+  assert.deepEqual(writes, [])
+})
+
+test('a close during the initial session read invalidates that selection', async t => {
+  const fixture = await setup(t)
+  fixture.closeAfterRead = true
+  const row = await fixture.selected()
+  fixture.closeAfterRead = false
+  await assert.rejects(fixture.send(row, 'dictate'), /Nothing sent/)
+  assert.deepEqual(fixture.writes, [])
+})
+
+for (const method of ['thread/closed', 'thread/status/changed']) {
+  test('a reopened thread cannot inherit dictation after ' + method, async t => {
+    const { selected, agents, thread, notify, send, writes } = await setup(t)
+    const row = await selected()
+    let reopened = false
+    const canSend = async () => {
+      if (reopened) return true
+      reopened = true
+      if (method === 'thread/closed') thread.sessionId = randomUUID()
+      await notify(method, method === 'thread/closed' ? undefined : { type: 'notLoaded' })
+      return true
+    }
+    await assert.rejects(send(row, 'dictate', canSend), /Nothing sent/)
+    await assert.rejects(send(row, 'dictate'), /Nothing sent/)
+    assert.deepEqual(writes, [])
+    const [current] = await agents.list()
+    assert.notEqual(current.dictation, row.dictation)
+    assert.deepEqual(await send(current, 'dictate'), { status: 'sent' })
+    assert.equal(writes.length, 1)
+  })
+}
 
 test('serializes writes and pins the native turn without changing settings', async t => {
   const { selected, thread, turn, send, writes } = await setup(t)
@@ -282,8 +384,10 @@ test('drops a lost receipt and never retries across a reconnect', async t => {
   await assert.rejects(boundary.send(row), /No receipt/)
   const current = await boundary.selected()
   assert.notEqual(current.revision, row.revision)
+  assert.notEqual(current.dictation, row.dictation)
   assert.notEqual(current.currentTurn, row.currentTurn)
   await assert.rejects(boundary.send(row))
+  await assert.rejects(boundary.send(row, 'dictate'))
   assert.equal(boundary.writes.length, 1)
 })
 

@@ -18,74 +18,64 @@ test('a missing bundled worker does not run a cached executable', async t => {
   }, /Speech unavailable/)
 })
 
-function noiseBurst(sampleRate, amplitude) {
-  const noise = Buffer.alloc(sampleRate * 2 * 20 / 1000)
-  for (let i = 0; i < noise.length; i += 2) noise.writeInt16LE(Math.sin(i * 0.1) * amplitude, i)
-  return noise
+function noise(sampleRate, amplitude, durationMs) {
+  const pcm = Buffer.alloc(sampleRate * 2 * durationMs / 1000)
+  for (let i = 0; i < pcm.length; i += 2) pcm.writeInt16LE(Math.sin(i * 0.1) * amplitude, i)
+  return pcm
+}
+
+function withPreview(t, sampleRate) {
+  const first = Promise.withResolvers()
+  const recording = speech.begin({ sampleRate, onPartial: first.resolve })
+  t.after(recording.cancel)
+  return { recording, preview: first.promise }
+}
+
+function transcribe(sampleRate, ...chunks) {
+  const recording = speech.begin({ sampleRate })
+  for (const chunk of chunks) recording.push(chunk)
+  return recording.finish()
 }
 
 for (const sampleRate of [16000, 24000]) {
-  test(`700 ms of speech can preview before release at ${sampleRate} Hz`, previewTimeout, async t => {
-    const audio = sample(sampleRate)
-    const first = Promise.withResolvers()
-    const recording = speech.begin({ sampleRate, onPartial: first.resolve })
-    t.after(recording.cancel)
-    const prefixMs = 700
-    const end = sampleRate * 2 * prefixMs / 1000
-    recording.push(audio.subarray(0, end))
-    assert.match(await first.promise, /^and so\b/i)
-    recording.push(audio.subarray(end))
-    checkTranscript(await recording.finish())
-  })
+  const bytesPerMs = sampleRate * 2 / 1000
+  for (const [prefixMs, words] of [[700, /^and so\b/i], [2500, /fellow americans/i]]) {
+    test(`preview after ${prefixMs} ms and decode the full recording at ${sampleRate} Hz`, previewTimeout, async t => {
+      const { recording, preview } = withPreview(t, sampleRate)
+      const audio = sample(sampleRate)
+      const end = prefixMs * bytesPerMs
+      recording.push(audio.subarray(0, end))
+      assert.match(await preview, words)
+      recording.push(audio.subarray(end))
+      checkTranscript(await recording.finish())
+      await assert.rejects(recording.finish())
+    })
+  }
 
   test(`a loud start still produces a preview and final words at ${sampleRate} Hz`, previewTimeout, async t => {
-    const first = Promise.withResolvers()
-    const recording = speech.begin({ sampleRate, onPartial: first.resolve })
-    t.after(recording.cancel)
-    recording.push(Buffer.concat([noiseBurst(sampleRate, 5000), sample(sampleRate)]))
-    checkTranscript(await first.promise)
+    const { recording, preview } = withPreview(t, sampleRate)
+    recording.push(Buffer.concat([noise(sampleRate, 5000, 20), sample(sampleRate)]))
+    checkTranscript(await preview)
     checkTranscript(await recording.finish())
   })
 
   test(`button sounds on press and release do not block quiet speech at ${sampleRate} Hz`, async () => {
-    const noise = noiseBurst(sampleRate, 30000)
+    const click = noise(sampleRate, 30000, 20)
     const audio = sample(sampleRate)
     for (let i = 0; i < audio.length; i += 2) audio.writeInt16LE(Math.round(audio.readInt16LE(i) / 8), i)
-    const cut = speech.begin({ sampleRate })
-    cut.push(Buffer.concat([noise, audio.subarray(0, sampleRate * 2 * midWordMs / 1000)]))
-    assert.match(await cut.finish(), /my fellow america/i)
-    const complete = speech.begin({ sampleRate })
-    complete.push(Buffer.concat([noise, audio]))
-    checkTranscript(await complete.finish())
-    const release = speech.begin({ sampleRate })
-    release.push(Buffer.concat([audio, noise]))
-    checkTranscript(await release.finish())
-  })
-
-  test(`stream at ${sampleRate} Hz, then decode the full recording`, previewTimeout, async () => {
-    const pcm = sample(sampleRate)
-    const first = Promise.withResolvers()
-    const recording = speech.begin({ sampleRate, onPartial: first.resolve })
-    const midpoint = sampleRate * 5
-    recording.push(pcm.subarray(0, midpoint))
-    assert.match(await first.promise, /fellow americans/i)
-    recording.push(pcm.subarray(midpoint))
-    checkTranscript(await recording.finish())
-    await assert.rejects(recording.finish())
+    const cut = audio.subarray(0, midWordMs * bytesPerMs)
+    assert.match(await transcribe(sampleRate, Buffer.concat([click, cut])), /my fellow america/i)
+    checkTranscript(await transcribe(sampleRate, Buffer.concat([click, audio])))
+    checkTranscript(await transcribe(sampleRate, Buffer.concat([audio, click])))
   })
 
   test(`release during speech transcribes the captured audio at ${sampleRate} Hz with or without browser padding`, async () => {
     const audio = sample(sampleRate)
-    const bytesPerMs = sampleRate * 2 / 1000
-    for (const paddingMs of [0, 20]) {
-      const recording = speech.begin({ sampleRate })
-      recording.push(audio.subarray(0, midWordMs * bytesPerMs))
-      if (paddingMs) recording.push(Buffer.alloc(paddingMs * bytesPerMs))
-      assert.match(await recording.finish(), /my fellow americans/i)
-    }
-    const complete = speech.begin({ sampleRate })
-    complete.push(audio)
-    checkTranscript(await complete.finish())
+    const cut = audio.subarray(0, midWordMs * bytesPerMs)
+    const padding = Buffer.alloc(20 * bytesPerMs)
+    assert.match(await transcribe(sampleRate, cut), /my fellow americans/i)
+    assert.match(await transcribe(sampleRate, cut, padding), /my fellow americans/i)
+    checkTranscript(await transcribe(sampleRate, audio))
   })
 }
 
@@ -102,30 +92,25 @@ test('release and cancel discard queued previews without affecting the next reco
   released.push(audio)
   checkTranscript(await released.finish())
 
-  const first = Promise.withResolvers()
-  const next = speech.begin({ sampleRate, onPartial: first.resolve })
-  t.after(next.cancel)
-  next.push(audio)
-  checkTranscript(await first.promise)
+  const { recording, preview } = withPreview(t, sampleRate)
+  recording.push(audio)
+  checkTranscript(await preview)
   assert.deepEqual(partials, [])
 })
 
 test('speech after a full silent window produces live words and a final transcript', previewTimeout, async t => {
   const sampleRate = 24000
-  const first = Promise.withResolvers()
-  const recording = speech.begin({ sampleRate, onPartial: first.resolve })
-  t.after(recording.cancel)
+  const { recording, preview } = withPreview(t, sampleRate)
   recording.push(Buffer.concat([Buffer.alloc(sampleRate * 2 * 30), sample(sampleRate)]))
-  checkTranscript(await first.promise)
+  checkTranscript(await preview)
   checkTranscript(await recording.finish())
 })
 
 test('the final pass includes words on both sides of the 30 second window', async () => {
   const sampleRate = 24000
   const phrase = sample(sampleRate)
-  const recording = speech.begin({ sampleRate })
-  recording.push(Buffer.concat([phrase, Buffer.alloc(sampleRate * 2 * 23), phrase]))
-  const text = await recording.finish()
+  const silence = Buffer.alloc(sampleRate * 2 * 23)
+  const text = await transcribe(sampleRate, Buffer.concat([phrase, silence, phrase]))
   assert.equal(text.match(/my fellow Americans,? ask not/gi)?.length, 2)
 })
 
@@ -141,16 +126,12 @@ test('invalid input invalidates the whole recording', async () => {
 
 test('silence, constant noise and overloaded audio require a retry', async () => {
   const sampleRate = 16000
-  const noise = Buffer.alloc(sampleRate * 2)
-  for (let i = 0; i < noise.length; i += 2) noise.writeInt16LE(Math.sin(i * 0.1) * 5000, i)
   for (const [clip, reason] of [
     [Buffer.alloc(sampleRate), /speech/i],
-    [noise, /speech/i],
+    [noise(sampleRate, 5000, 1000), /speech/i],
     [Buffer.alloc(sampleRate, 127), /clip/i],
   ]) {
-    const recording = speech.begin({ sampleRate })
-    recording.push(clip)
-    await assert.rejects(recording.finish(), reason)
+    await assert.rejects(transcribe(sampleRate, clip), reason)
   }
 })
 

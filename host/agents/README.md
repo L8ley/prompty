@@ -6,7 +6,7 @@ Run the host with one or more `--root` directories. Prompty resolves symbolic li
 
 Start Codex normally. Prompty asks `codex app-server daemon version` for the private local socket and lists loaded conversations. Unreachable or embedded sessions may be absent. Writes require a matching daemon handshake on version 0.178.0 or 0.179.0.
 
-Dictation stays with the selected conversation across turn changes. After checking that the same local session still accepts direct input, Prompty sends one text message with `turn/start`. Codex steers an active turn or starts a new one. A pending permission request stays open. Typed drafts in the browser retain their turn checks. Queue is unavailable. Check the terminal before retrying a missing receipt.
+Dictation stays with the selected conversation across turn changes. Prompty cancels if it sees the session close or finds a different project directory before sending. After checking that the same local session still accepts direct input, Prompty sends one text message with `turn/start`. Codex steers an active turn or starts a new one. A pending permission request stays open. Typed drafts in the browser retain their turn checks. Queue is unavailable. Check the terminal before retrying a missing receipt.
 
 ## Claude Code
 

@@ -2,6 +2,8 @@ import Foundation
 
 @MainActor
 final class DeviceRelay {
+    static let maximumPendingMessages = 150
+
     private let socket: URLSessionWebSocketTask
     private let outbox: AsyncStream<URLSessionWebSocketTask.Message>.Continuation
     private var reader: Task<Void, Never>?
@@ -13,7 +15,7 @@ final class DeviceRelay {
         self.socket = socket
         // One ordered writer keeps release behind all preceding 20 ms frames.
         let (stream, continuation) = AsyncStream<URLSessionWebSocketTask.Message>
-            .makeStream(bufferingPolicy: .bufferingOldest(150))
+            .makeStream(bufferingPolicy: .bufferingOldest(Self.maximumPendingMessages))
         outbox = continuation
         socket.resume()
         writer = Task {

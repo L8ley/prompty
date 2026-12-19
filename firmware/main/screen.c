@@ -84,7 +84,7 @@ static const uint32_t *sprites;
 static i2c_master_dev_handle_t axp;
 static const char *battery = "";
 static char battery_text[8] = "?";
-static bool usb, dimmed, blank, short_notice, dirty = true, transcript_dirty;
+static bool usb, dimmed, blank, dirty = true, transcript_dirty;
 static int page, screen = HOME;
 static int64_t active, pose_ticks, blink_at;
 static int64_t tap_tick = -1;
@@ -92,28 +92,6 @@ static bool tap_right;
 static PoseTransition motion;
 static int start_y;
 static Model view;
-static char shown_id[HANDLE_SIZE], shown_revision[HANDLE_SIZE];
-
-bool target_visible(void) {
-    Session *target = selected();
-    return target && !strcmp(shown_id, target->id) && !strcmp(shown_revision, target->revision);
-}
-
-// A new target cannot accept a recording until its labels have reached the panel.
-static void refreshed(lv_event_t *event) {
-    // Direct frames can follow for minutes without another label refresh.
-    xSemaphoreTake(model_lock, portMAX_DELAY);
-    if (view.snapshot.selected >= 0 && !dimmed && !model.picking && !view.selecting) {
-        Session *target = &view.snapshot.sessions[view.snapshot.selected];
-        if (!short_notice) {
-            memcpy(shown_id, target->id, sizeof shown_id);
-            memcpy(shown_revision, target->revision, sizeof shown_revision);
-        }
-    } else {
-        shown_id[0] = 0;
-    }
-    xSemaphoreGive(model_lock);
-}
 
 static void read_battery(void) {
     enum { STATUS = 0x00, GAUGE = 0xa4, PRESENT = 1 << 3, VBUS = 1 << 5 };
@@ -249,7 +227,6 @@ static void touch(int64_t now) {
         gesture = (Gesture){.x = point.x, .y = point.y};
         ignore = dimmed || sleeping || settle_started || model.voice != READY || model.selecting || *model.code;
         sleeping = false;
-        if (model.voice == STARTING || model.voice == RECORDING) model.cancel = true;
         if (screen == PICKER) {
             row_id[0] = 0;
             int row = tap_target(screen, page, snapshot->count, point.x, point.y);
@@ -310,6 +287,7 @@ static void refresh_model(int64_t now) {
         offset = settle_offset(slide_from, target, now - settle_started, slide_duration_ms);
         if (offset == target) settle_started = 0;
     }
+    if (model.screen == SHOW_HOME) show_home();
     touch(now);
     if (view.version != model.version || view.paired != model.paired) {
         bool preview_changed = strcmp(view.transcript, model.transcript);
@@ -333,8 +311,7 @@ static void refresh_model(int64_t now) {
         if (setup_done || picker_empty || (interrupted && (screen != HOME || offset))) show_home();
         if (*view.code) sleeping = false;
     }
-    model.picking = sleeping || offset || screen == SETTINGS || screen == PICKER;
-    if (model.picking) shown_id[0] = 0;
+    model.screen = sleeping ? ASLEEP : offset || screen != HOME ? IN_MENU : ON_HOME;
     xSemaphoreGive(model_lock);
     if (view.voice != READY || *view.code) active = now;
 }
@@ -401,7 +378,8 @@ static void captions(const Session *session, int accent, bool has_notice, bool h
     enum Pose pose = motion.pose;
     char context[80] = "";
     char name[sizeof session->name + 1];
-    if (session) snprintf(context, sizeof(context), "%s  /  %s", session->project, session->agent);
+    if (session && view.voice == READY && !has_notice)
+        snprintf(context, sizeof(context), "%s  /  %s", session->project, session->agent);
     if (screen == SETUP) {
         text(title, 111, "Pair via Bluetooth", WHITE);
         text(detail, 188, "Open Prompty on your Mac. Enter the code shown here when your Mac asks.", MUTED);
@@ -415,7 +393,7 @@ static void captions(const Session *session, int accent, bool has_notice, bool h
     int color = pose == ERROR ? CORAL : pose == WAITING ? AMBER : pose == IDLE ? WHITE : accent;
     const char *heading, *caption = context;
     if (view.voice != READY) {
-        heading = view.voice == SENDING ? "Sending" : "Transcribing";
+        heading = has_notice ? view.notice : view.voice == SENDING ? "Sending" : "Transcribing";
     } else if (*view.code) {
         heading = view.code;
         caption = view.paired ? "Compare on your Mac" : "Enter on your Mac";
@@ -445,7 +423,7 @@ static void captions(const Session *session, int accent, bool has_notice, bool h
     if (!has_transcript) text(subtitle, 391, caption, MUTED);
 }
 
-enum { SHORT_NOTICE_LIMIT = 19 };
+enum { SHORT_NOTICE_LIMIT = 19, STATUS_WIDTH = 180 };
 
 static void layout(const Session *session, int accent, bool has_notice, bool has_transcript) {
     bool show_notice_detail = has_notice && view.voice == READY && strlen(view.notice) > SHORT_NOTICE_LIMIT;
@@ -460,9 +438,14 @@ static void layout(const Session *session, int accent, bool has_notice, bool has
         if (child != canvas && child != meter) lv_obj_add_flag(child, LV_OBJ_FLAG_HIDDEN);
     }
     if (dimmed) return;
-    char icons[32];
-    snprintf(icons, sizeof(icons), "%s     %s", LV_SYMBOL_BLUETOOTH, battery);
-    text(status, 32, icons, view.online || !view.paired ? MUTED : AMBER);
+    if (motion.pose == LISTENING) {
+        char name[sizeof session->name + 1];
+        text(status, 32, session_title(session, &lv_font_montserrat_18, STATUS_WIDTH, name), WHITE);
+    } else {
+        char icons[32];
+        snprintf(icons, sizeof(icons), "%s     %s", LV_SYMBOL_BLUETOOTH, battery);
+        text(status, 32, icons, view.online || !view.paired ? MUTED : AMBER);
+    }
     if (show_notice_detail) {
         char name[sizeof session->name + 1];
         if (session) text(title, 110, session_title(session, &lv_font_montserrat_26, 326, name), WHITE);
@@ -605,7 +588,7 @@ static void tick(uint32_t pulses) {
         dirty = false;
         return;
     }
-    short_notice = has_notice && view.voice == READY && strlen(view.notice) <= SHORT_NOTICE_LIMIT && screen == HOME;
+    bool short_notice = has_notice && view.voice == READY && strlen(view.notice) <= SHORT_NOTICE_LIMIT && screen == HOME;
     bool has_transcript = *view.transcript && !dimmed && screen == HOME && (view.voice != READY || short_notice);
     if (dirty || revealing || showing_notice != has_notice || showing_transcript != has_transcript) {
         layout(session, accent, has_notice, has_transcript);
@@ -688,7 +671,7 @@ void start_screen(void) {
     canvas = lv_canvas_create(home);
     lv_canvas_set_buffer(canvas, pixels, WIDTH, HEIGHT, LV_COLOR_FORMAT_RGB565);
     lv_obj_set_pos(canvas, SPRITE_X, SPRITE_Y);
-    status = label(180, &lv_font_montserrat_18, 1);
+    status = label(STATUS_WIDTH, &lv_font_montserrat_18, 1);
     title = label(326, &lv_font_montserrat_26, 1);
     subtitle = label(260, &lv_font_montserrat_18, 1);
     transcript_init(home);
@@ -706,7 +689,6 @@ void start_screen(void) {
     load_brightness();
     active = now_ms();
     view.snapshot.selected = -1;
-    lv_display_add_event_cb(display, refreshed, LV_EVENT_REFR_READY, NULL);
 #if PROMPTY_DISPLAY_PROFILE
     profile.started_us = active * 1000;
     lv_display_add_event_cb(display, profile_display, LV_EVENT_REFR_START, NULL);

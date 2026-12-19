@@ -18,7 +18,9 @@ The timing check streams the same five-second clip in 20 ms frames at 24 kHz fiv
 
 Keep one `createSpeech()` instance open while the host needs speech and call `close()` at shutdown. Call `begin({ sampleRate, onPartial })` once per press. Push ordered mono signed 16-bit little-endian PCM buffers at 16 or 24 kHz. The transport must check frame continuity and cancel on a gap or disconnect. PCM by itself carries no sequence information.
 
-The worker announces its limit at startup. The host reads `speech.maxSeconds` and publishes `recordingLimitMs` to the board and browser. Two minutes bounds the raw audio buffer at 5,760,000 bytes at 24 kHz. Reaching the limit while holding cancels the recording.
+The worker announces its limit at startup. The host reads `speech.maxSeconds` and publishes `recordingLimitMs` to the board and browser. Two minutes bounds the raw audio buffer at 5,760,000 bytes at 24 kHz. The host allows five more seconds for delivery of captured frames. Extra audio cancels the take.
+
+If the worker stops, `speech.maxSeconds` drops to zero and the interrupted recording is discarded. The host starts one replacement and enables voice again once it reports ready. If it fails before the next recording, restart the host.
 
 The first preview can appear after 700 ms of audio. If the worker needs more context, it gets another chance at the regular 850 ms mark. Previews cover the latest 15 seconds and can change. Send only the result of `await recording.finish()` after checking the target again. A fresh beam search uses the full recording on release. `cancel()` discards the recording immediately. A decode already in progress can finish in the worker, but its result is ignored. No captured audio is written to disk or logged.
 

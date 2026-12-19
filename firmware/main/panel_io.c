@@ -1,5 +1,6 @@
 #include "panel.h"
 #include "panel_io.h"
+#include "prompty.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
 #include "bsp/touch.h"
@@ -22,6 +23,11 @@ void panel_write(const lv_area_t *area, const uint16_t *pixels) {
     ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel, area->x1, area->y1, area->x2 + 1, area->y2 + 1, pixels));
 }
 
+// A short tap can end before the display task gets to read its coordinates.
+static void IRAM_ATTR touch_interrupt(esp_lcd_touch_handle_t touch, void *context) {
+    cancel_touch(&capture, esp_timer_get_time());
+}
+
 lv_display_t *panel_start(void) {
     const esp_lv_adapter_config_t adapter = ESP_LV_ADAPTER_DEFAULT_CONFIG();
     ESP_ERROR_CHECK(esp_lv_adapter_init(&adapter));
@@ -35,7 +41,8 @@ lv_display_t *panel_start(void) {
     const bsp_display_cfg_t board = {.touch_flags = {.mirror_x = 1, .mirror_y = 1}};
     esp_lcd_touch_handle_t touch;
     ESP_ERROR_CHECK(bsp_touch_new(&board, &touch));
-    const esp_lv_adapter_touch_config_t touch_config = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(display, touch);
+    esp_lv_adapter_touch_config_t touch_config = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(display, touch);
+    touch_config.callbacks.on_interrupt = touch_interrupt;
     input = esp_lv_adapter_register_touch(&touch_config);
     ESP_ERROR_CHECK(input ? ESP_OK : ESP_FAIL);
     ESP_ERROR_CHECK(bsp_display_brightness_init());

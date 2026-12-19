@@ -38,7 +38,6 @@ static void ready(void) {
     model.voice = READY;
     model.level = 0;
     model.deadline = 0;
-    model.cancel = false;
     model.utterance[0] = 0;
     model.version++;
 }
@@ -56,12 +55,27 @@ static void offline(void) {
     ready();
 }
 
-static bool can_request(void) {
-    return model.online && !model.selecting && model.voice == READY && !command[0];
+static const char *request_blocker(void) {
+    if (model.voice != READY) return "Wait for delivery";
+    if (!model.online) return "Connect your Mac to talk.";
+    if (model.selecting) return "Switching sessions. Hold again.";
+    if (command[0]) return "Busy. Release and hold again.";
+    return NULL;
+}
+
+bool can_start_voice(void) {
+    if (model.screen == ASLEEP) return false;
+    if (model.screen == IN_MENU) model.screen = SHOW_HOME;
+    const char *blocker = request_blocker();
+    if (blocker) notice(blocker);
+    else if (!selected()) notice(*model.snapshot.message ? model.snapshot.message : "Choose a session first.");
+    else if (!selected()->can_talk) notice("Voice unavailable. Check your Mac.");
+    else return true;
+    return false;
 }
 
 void select_session(const char *id) {
-    if (!can_request() || !valid_handle(id) || (selected() && !strcmp(id, selected()->id))) return;
+    if (request_blocker() || !valid_handle(id) || (selected() && !strcmp(id, selected()->id))) return;
     snprintf(command, sizeof command, "{\"type\":\"select\",\"id\":\"%s\"}", id);
     strlcpy(pending_id, id, sizeof pending_id);
     model.selecting = true;
@@ -70,13 +84,12 @@ void select_session(const char *id) {
 }
 
 void select_companion(bool tuck) {
-    if (!can_request() || tuck == model.snapshot.tuck) return;
+    if (request_blocker() || tuck == model.snapshot.tuck) return;
     snprintf(command, sizeof command, "{\"type\":\"companion\",\"name\":\"%s\"}", tuck ? "Tuck" : "Pip");
 }
 
 bool send_voice(enum Action action, const int16_t *pcm) {
     if (action == BEGIN) {
-        if (!can_request()) return false;
         audio->max_frames = model.snapshot.max_frames;
         snprintf(model.utterance, sizeof model.utterance, "%08x%08x", (unsigned)esp_random(), (unsigned)esp_random());
         snprintf(command, sizeof command,
@@ -114,10 +127,7 @@ static bool voice_update(cJSON *root) {
     if (model.voice == READY || strcmp(id, model.utterance)) return true;
     if (!strcmp(state, "listening")) {
         audio->listening = true;
-        if (model.voice == STARTING) {
-            model.voice = RECORDING;
-            model.deadline = now_ms() + audio->max_frames * FRAME_MS;
-        }
+        if (model.voice == STARTING) model.voice = RECORDING;
     } else if (!strcmp(state, "partial")) {
         strlcpy(model.transcript, text, sizeof model.transcript);
     } else if (!strcmp(state, "transcribing")) {
@@ -156,12 +166,10 @@ static bool receive_message(cJSON *root) {
     if (!decode_snapshot(root, &snapshot)) return false;
     Session *before = selected();
     Session *after = snapshot.selected < 0 ? NULL : &snapshot.sessions[snapshot.selected];
-    bool changed = !before || !after || strcmp(before->id, after->id);
-    if (changed || !snapshot.count) {
-        memset(model.transcript, 0, sizeof model.transcript);
-    }
+    bool changed = !before || !after || strcmp(before->id, after->id) || strcmp(before->revision, after->revision);
+    if (changed) memset(model.transcript, 0, sizeof model.transcript);
     if (model.voice == STARTING || model.voice == RECORDING || model.voice == DRAINING) {
-        if (changed || !after->can_talk || strcmp(before->revision, after->revision)) {
+        if (changed || !after->can_talk) {
             notice("Conversation changed. Nothing sent.");
             send_voice(CANCEL, NULL);
         }
@@ -294,7 +302,8 @@ static const struct ble_gatt_svc_def services[] = {
 static bool check_deadlines(void) {
     int64_t now = now_ms();
     if (!model.online && now >= handshake_deadline) return false;
-    if ((model.selecting || model.voice != READY) && now >= model.deadline) {
+    // Frame count limits capture. A release within the limit gets its own transport deadline.
+    if ((model.selecting || (model.voice != READY && model.voice != RECORDING)) && now >= model.deadline) {
         if (model.selecting) {
             model.selecting = false;
             notice("Selection timed out.");
@@ -316,6 +325,7 @@ static bool check_deadlines(void) {
 static void next_packet(void) {
     static uint8_t step_index;
     AudioFrame frame;
+    if (model.voice == DRAINING && atomic_load(&capture.cancel)) send_voice(CANCEL, NULL);
     if (!command[0] && next_audio(audio, &frame)) {
         step_index = encode_audio(&frame, frame.index ? step_index : 0, pending.bytes);
         mbedtls_platform_zeroize(&frame, sizeof frame);

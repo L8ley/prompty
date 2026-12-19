@@ -7,6 +7,8 @@ import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { createAgents } from './index.mjs'
 
+const channelOptions = { timeout: 5_000 }
+
 async function fixture(t) {
   const root = await realpath(await mkdtemp('/tmp/prompty-channel-'))
   const session = {
@@ -58,7 +60,17 @@ async function fixture(t) {
   return { root, agents, env, session, other, pair, list, send, read, child }
 }
 
-test('only a proven channel accepts an idle follow-up, once, with no permission relay', { timeout: 5000 }, async t => {
+async function pairedChannel(t) {
+  const channel = await fixture(t)
+  const { pair, agents, list } = channel
+  assert.equal((await pair()).isError, false)
+  await agents.select((await list())[0].id)
+  const [selected] = await list()
+  assert.deepEqual(selected.actions, ['send'])
+  return { ...channel, selected }
+}
+
+test('only a proven channel accepts an idle follow-up, once, with no permission relay', channelOptions, async t => {
   const { agents, pair, list, send, read } = await fixture(t)
   const [initial, other] = await list()
   assert.deepEqual(initial.actions, [])
@@ -81,12 +93,8 @@ test('only a proven channel accepts an idle follow-up, once, with no permission 
   await assert.rejects(send(selected))
 })
 
-test('a stale idle listing cannot send after the MCP connection closes', { timeout: 5000 }, async t => {
-  const { agents, child, pair, list, send } = await fixture(t)
-  await pair()
-  await agents.select((await list())[0].id)
-  const [selected] = await list()
-  assert.deepEqual(selected.actions, ['send'])
+test('a stale idle listing cannot send after the MCP connection closes', channelOptions, async t => {
+  const { child, selected, list, send } = await pairedChannel(t)
   child.stdin.end()
   assert.deepEqual(await once(child, 'exit'), [0, null])
   await assert.rejects(send(selected), /Nothing sent/)
@@ -106,23 +114,15 @@ const invalidListings = {
 }
 
 for (const [reason, change] of Object.entries(invalidListings)) {
-  test('Claude rechecks before forwarding and rejects ' + reason, { timeout: 5000 }, async t => {
-    const { agents, session, env, pair, list, send } = await fixture(t)
-    await pair()
-    await agents.select((await list())[0].id)
-    const [selected] = await list()
-    assert.deepEqual(selected.actions, ['send'])
+  test('Claude rechecks before forwarding and rejects ' + reason, channelOptions, async t => {
+    const { session, env, selected, send } = await pairedChannel(t)
     env.sessions = JSON.stringify([{ ...session, ...change }])
     await assert.rejects(send(selected), /Nothing sent/)
   })
 }
 
-test('an ambiguous owner or exposed channel disables Claude writes', { timeout: 5000 }, async t => {
-  const { root, agents, session, other, env, pair, list, send } = await fixture(t)
-  await pair()
-  await agents.select((await list())[0].id)
-  const [selected] = await list()
-  assert.deepEqual(selected.actions, ['send'])
+test('an ambiguous owner or exposed channel disables Claude writes', channelOptions, async t => {
+  const { root, session, other, env, selected, list, send } = await pairedChannel(t)
   env.sessions = JSON.stringify([session, { ...other, pid: session.pid }])
   await assert.rejects(send(selected), /Nothing sent/)
   env.sessions = JSON.stringify([session])

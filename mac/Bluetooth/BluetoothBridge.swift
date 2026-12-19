@@ -281,11 +281,20 @@ extension BluetoothBridge: @preconcurrency CBPeripheralDelegate {
                 if let relay { try relay.send(message) }
                 else { try authorize(message, from: device) }
             }
-        } catch BoardChallenge.Failure.wrongDevice {
-            stop("The device identity changed. Forget it before pairing again.")
-        } catch BoardChallenge.Failure.invalidProof {
-            stop("Could not verify Prompty.")
         } catch {
+            stop(after: error)
+        }
+    }
+
+    func stop(after error: Error) {
+        switch error {
+        case BoardChallenge.Failure.wrongDevice:
+            stop("The device identity changed. Forget it before pairing again.")
+        case BoardChallenge.Failure.invalidProof:
+            stop("Could not verify Prompty.")
+        case URLError.networkConnectionLost:
+            stop("Host unavailable", reconnect: true)
+        default:
             stop("Invalid Bluetooth message.")
         }
     }

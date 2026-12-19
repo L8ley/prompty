@@ -1,13 +1,14 @@
 #pragma once
 
-#include "protocol.h"
+#include "capture.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_timer.h"
 
 typedef struct {
     Snapshot snapshot;
-    bool paired, online, cancel, selecting, picking;
+    bool paired, online, selecting;
+    enum { ON_HOME, IN_MENU, ASLEEP, SHOW_HOME } screen;
     char code[7];
     unsigned version;
     enum Voice voice;
@@ -17,6 +18,7 @@ typedef struct {
 } Model;
 
 extern Model model;
+extern Capture capture;
 extern SemaphoreHandle_t model_lock;
 static inline int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 static inline Session *selected(void) {
@@ -26,7 +28,7 @@ static inline Session *selected(void) {
 void notice(const char *message);
 void start_bluetooth(void);
 void start_screen(void);
-bool target_visible(void);
+bool can_start_voice(void);
 void start_usb(void);
 void start_microphone(void);
 void select_session(const char *id);

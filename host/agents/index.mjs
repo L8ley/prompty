@@ -11,27 +11,32 @@ const unknown = 'No receipt. Check your computer before trying again.'
 
 export function createAgents({ roots, onChange, onError, allowIdle = false, env = process.env }) {
   const status = { codex: 'unavailable', claude: 'unavailable' }
-  const epochs = new Map()
   const questions = new Map()
-  let allowed, client, generation, selected, activeTurn, celebration
+  let allowed, client, generation, selected, pin, activeTurn, celebration
   let closed = false
   let scanning, sending = false
   let listing, claudeRows = [], nextClaudeScan = 0
 
+  function resetPin() {
+    const runtime = randomUUID()
+    pin = { runtime, epoch: runtime }
+    activeTurn = celebration = undefined
+  }
+
   function event(method, params) {
+    if (!pin?.threadId || params?.threadId !== pin.threadId) return
     if (!['thread/status/changed', 'thread/closed', 'thread/settings/updated', 'serverRequest/resolved'].includes(method)) return
-    const id = params?.threadId
-    if (typeof id === 'string' && epochs.has(id)) {
-      epochs.set(id, randomUUID())
-      onChange()
-    }
+    // A reloaded thread can retain both its thread ID and its session ID.
+    if (method === 'thread/closed' || params.status?.type === 'notLoaded') resetPin()
+    else pin.epoch = randomUUID()
+    onChange()
   }
 
   function disconnect(instance) {
     if (generation !== instance || !client) return
     status.codex = 'unavailable'
     client = null
-    epochs.clear()
+    resetPin()
     if (!closed) onChange()
   }
 
@@ -49,11 +54,11 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
         client = connection
         status.codex = client.canWrite ? 'connected' : 'read-only'
       }
+      const current = pin
       const { rows, target } = await discover(client, {
         ...options(), questions: client.supportsQuestionHistory ? questions : undefined, onError,
       })
-      if (target) {
-        if (!epochs.has(target.threadId)) epochs.set(target.threadId, target.epoch)
+      if (target && current === pin) {
         const row = target.row
         if (row.state === 'idle' && row.lastCompletedTurn && row.lastCompletedTurn === activeTurn) {
           celebration = { token: activeTurn, until: Date.now() + celebrationMs }
@@ -65,7 +70,7 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
     } catch {
       onError(new Error('Cannot read Codex. Check your local daemon.'))
       status.codex = 'unavailable'
-      epochs.clear()
+      resetPin()
       client?.close()
       client = null
       return []
@@ -73,7 +78,7 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
   }
 
   function options() {
-    return { roots: allowed, selected, generation, allowIdle, revision: id => epochs.get(id) ?? generation }
+    return { roots: allowed, selected, generation, allowIdle, pin }
   }
 
   async function claude(force = false) {
@@ -112,11 +117,10 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
     async select(id) {
       if (selected === id) return
       selected = id
-      epochs.clear()
-      activeTurn = celebration = undefined
+      resetPin()
       onChange()
     },
-    async send({ id, revision, mode, text, canSend }) {
+    async send({ id, revision, mode, text, canSend, onDispatch }) {
       if (closed || sending || !id || selected !== id || typeof text !== 'string' || !text.trim()) {
         throw new Error(changed)
       }
@@ -125,8 +129,9 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
       try {
         if (claudeRows.some(row => row.id === id)) {
           const { target } = await claude(true)
-          if (!target || await canSend?.() !== true || closed || selected !== id || target.row.id !== id ||
-              mode !== 'send' || revision !== target.row.revision) throw new Error(changed)
+          if (target?.row.id !== id || mode !== 'send' || revision !== target.row.revision ||
+              await canSend?.() !== true || closed || selected !== id) throw new Error(changed)
+          onDispatch?.()
           try {
             await forward(target.channel, text)
           } catch {
@@ -134,15 +139,26 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
           }
           return { status: 'forwarded' }
         }
-        if (!connection) throw new Error(changed)
-        const { target } = await discover(connection, options()).catch(() => { throw new Error(changed) })
-        if (!target || await canSend?.() !== true || connection !== client || closed || selected !== id ||
-            target.row.id !== id) throw new Error(changed)
-        if (mode === 'dictate') {
-          if (!target.row.dictation || target.row.dictation !== revision) throw new Error(changed)
-        } else if (revision !== target.row.revision || epochs.get(target.threadId) !== target.epoch ||
-                   !target.row.actions.includes(mode)) throw new Error(changed)
-        epochs.set(target.threadId, randomUUID())
+        const current = pin
+        if (!connection || !current?.threadId) throw new Error(changed)
+        let target
+        for (;;) {
+          const result = await discover(connection, { ...options(), onlyThreadId: current.threadId })
+            .catch(() => { throw new Error(changed) })
+          target = result.target
+          if (!target) throw new Error(changed)
+          const { row } = target
+          const matches = mode === 'dictate'
+            ? row.dictation && row.dictation === revision
+            : row.revision === revision && row.actions.includes(mode)
+          if (!matches || await canSend?.() !== true || closed || connection !== client || current !== pin)
+            throw new Error(changed)
+          // A new turn can also change projects. Only dictation can follow it.
+          if (target.epoch === current.epoch) break
+          if (mode !== 'dictate') throw new Error(changed)
+        }
+        onDispatch?.()
+        current.epoch = randomUUID()
         try {
           await dispatch(connection, target, mode, text)
         } catch {

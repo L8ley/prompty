@@ -2,8 +2,9 @@ import CryptoKit
 import Foundation
 
 @main
+@MainActor
 struct BluetoothTests {
-    @MainActor static func main() async throws {
+    static func main() async throws {
         try verifyIdentity()
         try verifyWire()
         try await verifyRelay()
@@ -39,26 +40,59 @@ struct BluetoothTests {
         } catch BoardChallenge.Failure.wrongDevice {}
     }
 
-    @MainActor static func verifyRelay() async throws {
+    static func queueUntilRelease(_ relay: DeviceRelay, frames: Int) throws -> URLSessionWebSocketTask.Message {
+        try relay.send(.string(#"{"type":"begin"}"#))
+        var wire = BoardWire()
+        for i in 0..<frames {
+            let audio = Data([2,248,0,UInt8(i)]) + Data(repeating: 0, count: 247)
+            for frame in try wire.receive(audio) { try relay.send(frame) }
+        }
+        return .string(#"{"type":"end","frames":\#(frames)}"#)
+    }
+
+    static func verifyRecovery(session: URLSession, request: URLRequest, host: HostClient) async throws {
+        let unpaired = BluetoothBridge(host: host)
+        UserDefaults.standard.register(defaults: ["pairedPeripheral": ["id": UUID().uuidString]])
+        defer { UserDefaults.standard.removeObject(forKey: "devicePaused") }
+        let paired = BluetoothBridge(host: host)
+        let invalid = BluetoothBridge(host: host)
+        invalid.stop(after: BoardWire.Failure.invalidFrame)
+
+        let relay = DeviceRelay(session: session, request: request, snapshot: { _ in }, failed: { fatalError() })
+        // Hold the main actor so the writer cannot drain the outbox before release.
+        let release = try queueUntilRelease(relay, frames: DeviceRelay.maximumPendingMessages - 1)
+        do {
+            try relay.send(release)
+            fatalError("Release queued on a saturated relay")
+        } catch {
+            relay.close()
+            unpaired.stop(after: error)
+            paired.stop(after: error)
+        }
+        precondition(!paired.isConnecting && paired.status == "Host unavailable", paired.status)
+        while !paired.isConnecting { try await Task.sleep(for: .milliseconds(20)) }
+        precondition(!unpaired.isConnecting && !invalid.isConnecting)
+    }
+
+    static func verifyRelay() async throws {
         let file = URL(fileURLWithPath: CommandLine.arguments[1])
         guard let port = Int(CommandLine.arguments[2]) else { fatalError("Missing port") }
-        let endpoint = try HostEndpoint.read(from: file, port: port)
+        let request = try HostEndpoint.read(from: file, port: port).request(device: true)
         let session = URLSession(configuration: .ephemeral, delegate: LoopbackOnly(), delegateQueue: nil)
+        // An absent endpoint leaves reconnect waiting for the host without starting a Bluetooth scan.
+        let host = HostClient(projects: ProjectHost(endpointFile: file, port: port), endpoint: file.appendingPathExtension("missing"))
+        try await verifyRecovery(session: session, request: request, host: host)
+
         let (stream, responses) = AsyncStream<Data>.makeStream()
-        let relay = DeviceRelay(session: session, request: try endpoint.request(device: true),
+        let relay = DeviceRelay(session: session, request: request,
                                 snapshot: { responses.yield($0) }, failed: { responses.finish() })
         defer { relay.close(); session.invalidateAndCancel() }
         var replies = stream.makeAsyncIterator()
         let initial = await replies.next()
         let snapshot = try BoardWire.message(#"{"type":"snapshot"}"#)
         precondition(initial == snapshot)
-        try relay.send(.string(#"{"type":"begin"}"#))
-        var wire = BoardWire()
-        for i in 0..<50 {
-            let audio = Data([2,248,0,UInt8(i)]) + Data(repeating: 0, count: 247)
-            for frame in try wire.receive(audio) { try relay.send(frame) }
-        }
-        try relay.send(.string(#"{"type":"end","frames":50}"#))
+        let release = try queueUntilRelease(relay, frames: 50)
+        try relay.send(release)
         let reply = await replies.next()
         let receipt = try BoardWire.message(#"{"type":"receipt"}"#)
         precondition(reply == receipt)

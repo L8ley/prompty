@@ -16,13 +16,23 @@ struct FirmwareTests {
             try Data(fault.utf8).write(to: dir.appending(path: "fault"))
             return try payload.inspect(port: port, tool: tool, backups: dir.appending(path: "Backups"))
         }
-        func rejects<T>(_ operation: @autoclosure () throws -> T) {
+        func rejects<T>(_ operation: @autoclosure () throws -> T, line: UInt = #line) {
             do {
                 _ = try operation()
-                fatalError("Expected firmware operation to fail")
+                fatalError("Expected firmware operation to fail", line: line)
             } catch {
-                precondition(!error.localizedDescription.isEmpty)
+                precondition(!error.localizedDescription.isEmpty, line: line)
             }
+        }
+        func rejectBoard(_ contents: Data, line: UInt = #line) throws {
+            try contents.write(to: board)
+            rejects(try inspect(), line: line)
+        }
+        func install(_ contents: Data, expecting action: FirmwarePlan.Action, line: UInt = #line) throws {
+            try contents.write(to: board)
+            let plan = try inspect()
+            precondition(plan.action == action, "Expected \(action), got \(plan.action)", line: line)
+            try plan.install()
         }
         precondition(payload.isAvailable)
         let destination = dir.appending(path: "USB")
@@ -41,11 +51,15 @@ struct FirmwareTests {
         let table = try Data(contentsOf: dir.appending(path: "partition-table.bin"))
         let boot = try Data(contentsOf: dir.appending(path: "bootloader.bin"))
         let blank = Data(repeating: 0xff, count: 16 * 1024 * 1024)
-        var compatible = blank
-        compatible.replaceSubrange(0..<boot.count, with: boot)
-        compatible.replaceSubrange(0x8000..<0x8000+table.count, with: table)
-        compatible.replaceSubrange(0x10000..<0x10000+app.count, with: app)
-        compatible[0x9000] = 73
+        func boardImage(table: Data, app: Data) -> Data {
+            var contents = blank
+            contents.replaceSubrange(0..<boot.count, with: boot)
+            contents.replaceSubrange(0x8000..<0x8000+table.count, with: table)
+            contents.replaceSubrange(0x10000..<0x10000+app.count, with: app)
+            contents[0x9000] = 73
+            return contents
+        }
+        var compatible = boardImage(table: table, app: app)
         try compatible.write(to: board)
         for fault in ["secure", "encrypted", "small", "wrongChip", "noPSRAM"] { rejects(try inspect(fault)) }
         do {
@@ -69,11 +83,7 @@ struct FirmwareTests {
         }
         let oldTable = try Data(contentsOf: dir.appending(path: "old-table.bin"))
         let oldApp = try Data(contentsOf: dir.appending(path: "old-app.bin"))
-        var old = blank
-        old.replaceSubrange(0..<boot.count, with: boot)
-        old.replaceSubrange(0x8000..<0x8000+oldTable.count, with: oldTable)
-        old.replaceSubrange(0x10000..<0x10000+oldApp.count, with: oldApp)
-        old[0x9000] = 73
+        var old = boardImage(table: oldTable, app: oldApp)
         old[0xf000] = 12
         old[0x810000] = 34
         var bootFor8MiB = boot.dropLast(32)
@@ -81,8 +91,7 @@ struct FirmwareTests {
         bootFor8MiB.append(contentsOf: SHA256.hash(data: bootFor8MiB))
         var limited = old
         limited.replaceSubrange(0..<boot.count, with: bootFor8MiB)
-        try limited.write(to: board)
-        rejects(try inspect())
+        try rejectBoard(limited)
         try old.write(to: board)
         do {
             let plan = try inspect()
@@ -125,58 +134,31 @@ struct FirmwareTests {
         for index in [140, 0x8000, 0x8c00, 0x10000 + oldApp.count - 1] {
             var damaged = old
             damaged[index] ^= 1
-            try damaged.write(to: board)
-            rejects(try inspect())
+            try rejectBoard(damaged)
         }
         let otherApp = try Data(contentsOf: dir.appending(path: "other-app.bin"))
         old.replaceSubrange(0x10000..<0x10000+otherApp.count, with: otherApp)
-        try old.write(to: board)
-        rejects(try inspect())
-        try blank.write(to: board)
-        do {
-            let plan = try inspect()
-            precondition(plan.action == .initialize)
-            try plan.install()
-        }
+        try rejectBoard(old)
+        try install(blank, expecting: .initialize)
         var interrupted = blank
         interrupted.replaceSubrange(0..<boot.count, with: boot)
         interrupted[0x9000] = 1
-        try interrupted.write(to: board)
-        rejects(try inspect())
+        try rejectBoard(interrupted)
         interrupted[0x9000] = 0xff
-        try interrupted.write(to: board)
-        do {
-            let plan = try inspect()
-            precondition(plan.action == .resume)
-            try plan.install()
-        }
+        try install(interrupted, expecting: .resume)
         interrupted[0x8000] = table[0]
-        try interrupted.write(to: board)
-        rejects(try inspect())
+        try rejectBoard(interrupted)
         interrupted.replaceSubrange(0x8000..<0x8000+table.count, with: table)
-        try interrupted.write(to: board)
-        do {
-            let plan = try inspect()
-            precondition(plan.action == .resume)
-            try plan.install()
-        }
+        try install(interrupted, expecting: .resume)
         interrupted[0x10000] = 0xe9
-        try interrupted.write(to: board)
-        do {
-            let plan = try inspect()
-            precondition(plan.action == .replace)
-            try plan.install()
-        }
-        try Data(compatible.prefix(0x10000)).write(to: board)
-        rejects(try inspect())
+        try install(interrupted, expecting: .replace)
+        try rejectBoard(Data(compatible.prefix(0x10000)))
         var mismatched = compatible
         mismatched[0x8000] = 1
-        try mismatched.write(to: board)
-        rejects(try inspect())
+        try rejectBoard(mismatched)
         mismatched = compatible
         mismatched[140] ^= 1
-        try mismatched.write(to: board)
-        rejects(try inspect())
+        try rejectBoard(mismatched)
         try compatible.write(to: board)
         do {
             let plan = try inspect()

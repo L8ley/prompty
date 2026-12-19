@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { compileSwiftTest } from './swift.mjs'
 
 const MiB = 1024 * 1024
 
@@ -40,12 +40,8 @@ function partitionTable(appBytes) {
 }
 
 test('USB firmware checks, private backup and verified writes', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'prompty firmware-'))
-  t.after(() => rmSync(dir, { recursive: true }))
-  const executable = join(dir, 'FirmwareTests')
-  execFileSync('xcrun', [
-    'swiftc', '-warnings-as-errors', 'mac/ESPTool.swift', 'mac/Firmware.swift', 'mac/FirmwareInstaller.swift',
-    'mac/Tests/FirmwareTests.swift', '-o', executable,
+  const { dir, executable } = compileSwiftTest(t, 'FirmwareTests', [
+    'mac/ESPTool.swift', 'mac/Firmware.swift', 'mac/FirmwareInstaller.swift',
   ])
 
   writeFileSync(join(dir, 'old-table.bin'), partitionTable(4 * MiB))

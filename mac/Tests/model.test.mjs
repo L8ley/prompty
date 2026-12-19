@@ -1,15 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { compileSwiftTest } from './swift.mjs'
 
 test('speech setup accepts only the expected model and preserves a previous copy on failed verification', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'prompty-model-'))
-  t.after(() => rmSync(dir, { recursive: true }))
-  const executable = join(dir, 'ModelTests')
-  execFileSync('xcrun', ['swiftc', '-warnings-as-errors', 'mac/SpeechModel.swift', 'mac/Tests/ModelTests.swift', '-o', executable])
+  const { dir, executable } = compileSwiftTest(t, 'ModelTests', ['mac/SpeechModel.swift'])
   const valid = {
     filename: 'test.bin', bytes: 3, url: 'https://example.org/test.bin',
     sha256: createHash('sha256').update('abc').digest('hex'),
