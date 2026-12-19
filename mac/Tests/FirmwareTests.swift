@@ -67,6 +67,71 @@ struct FirmwareTests {
             rejects(try plan.install())
             try originalTool.write(to: executable)
         }
+        let oldTable = try Data(contentsOf: dir.appending(path: "old-table.bin"))
+        let oldApp = try Data(contentsOf: dir.appending(path: "old-app.bin"))
+        var old = blank
+        old.replaceSubrange(0..<boot.count, with: boot)
+        old.replaceSubrange(0x8000..<0x8000+oldTable.count, with: oldTable)
+        old.replaceSubrange(0x10000..<0x10000+oldApp.count, with: oldApp)
+        old[0x9000] = 73
+        old[0xf000] = 12
+        old[0x810000] = 34
+        var bootFor8MiB = boot.dropLast(32)
+        bootFor8MiB[3] = 0x3f
+        bootFor8MiB.append(contentsOf: SHA256.hash(data: bootFor8MiB))
+        var limited = old
+        limited.replaceSubrange(0..<boot.count, with: bootFor8MiB)
+        try limited.write(to: board)
+        rejects(try inspect())
+        try old.write(to: board)
+        do {
+            let plan = try inspect()
+            precondition(plan.action == .expand("1.0", containsData: false))
+            precondition(!plan.requiresOverwriteConsent)
+            let backup = try Data(contentsOf: plan.backup)
+            precondition(backup == old)
+            try plan.install()
+        }
+        do {
+            let plan = try inspect()
+            try oldTable.write(to: dir.appending(path: "partition-table.bin"))
+            rejects(try plan.install())
+            try table.write(to: dir.appending(path: "partition-table.bin"))
+        }
+        do {
+            let plan = try inspect()
+            var changed = old
+            changed[0x410000] = 0
+            try changed.write(to: board)
+            rejects(try plan.install())
+        }
+        for index in [0x410000, 0x80ffff] {
+            var occupied = old
+            occupied[index] = 0
+            try occupied.write(to: board)
+            let plan = try inspect()
+            precondition(plan.action == .expand("1.0", containsData: true))
+            precondition(plan.requiresOverwriteConsent)
+            let backup = try Data(contentsOf: plan.backup)
+            precondition(backup == occupied)
+            rejects(try plan.install())
+            if index == 0x410000 {
+                try plan.install(hasOverwriteConsent: true)
+            } else {
+                try old.write(to: board)
+                rejects(try plan.install(hasOverwriteConsent: true))
+            }
+        }
+        for index in [140, 0x8000, 0x8c00, 0x10000 + oldApp.count - 1] {
+            var damaged = old
+            damaged[index] ^= 1
+            try damaged.write(to: board)
+            rejects(try inspect())
+        }
+        let otherApp = try Data(contentsOf: dir.appending(path: "other-app.bin"))
+        old.replaceSubrange(0x10000..<0x10000+otherApp.count, with: otherApp)
+        try old.write(to: board)
+        rejects(try inspect())
         try blank.write(to: board)
         do {
             let plan = try inspect()
@@ -125,9 +190,6 @@ struct FirmwareTests {
             try blank.write(to: board)
             rejects(try plan.install())
         }
-        var otherApp = app.dropLast(32)
-        otherApp[80] = 0x46
-        otherApp.append(contentsOf: SHA256.hash(data: otherApp))
         compatible.replaceSubrange(0x10000..<0x10000+otherApp.count, with: otherApp)
         try compatible.write(to: board)
         do {
@@ -142,6 +204,11 @@ struct FirmwareTests {
             rejects(try plan.install())
         }
         try app.dropLast().write(to: dir.appending(path: "prompty.bin"))
+        rejects(try inspect())
+        try Data(contentsOf: dir.appending(path: "oversize.bin")).write(to: dir.appending(path: "prompty.bin"))
+        rejects(try inspect())
+        try app.write(to: dir.appending(path: "prompty.bin"))
+        try oldTable.write(to: dir.appending(path: "partition-table.bin"))
         rejects(try inspect())
     }
 }

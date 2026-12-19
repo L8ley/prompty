@@ -6,22 +6,37 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-function image(isApp) {
-  const header = Buffer.alloc(320)
+const MiB = 1024 * 1024
+
+function image(project, bytes = 352) {
+  const header = Buffer.alloc(bytes - 32)
   header.set([0xe9, 1, 2, 0x4f])
   header[12] = 9
   header[17] = 99
   header[23] = 1
-  header.writeUInt32LE(272, 28)
-  if (isApp) {
+  header.writeUInt32LE(header.length - 48, 28)
+  if (project) {
     header.writeUInt32LE(0xabcd5432, 32)
     header.write('1.0', 48)
-    header.write('prompty', 80)
+    header.write(project, 80)
   } else {
     header[32] = 0x50
     header.write('v5.5.5', 40)
   }
+  header[header.length - 1] = header.subarray(32, header.length - 16).reduce((sum, byte) => sum ^ byte, 0xef)
   return Buffer.concat([header, createHash('sha256').update(header).digest()])
+}
+
+function partitionTable(appBytes) {
+  const table = Buffer.alloc(3072, 0xff)
+  table.set(Buffer.from(
+    'aa50010200900000006000006e76730000000000000000000000000000000000' +
+    'aa50010100f00000001000007068795f696e6974000000000000000000000000' +
+    'aa5000000000010000000000666163746f727900000000000000000000000000' +
+    'ebebffffffffffffffffffffffffffff', 'hex'))
+  table.writeUInt32LE(appBytes, 72)
+  table.set(createHash('md5').update(table.subarray(0, 96)).digest(), 112)
+  return table
 }
 
 test('USB firmware checks, private backup and verified writes', (t) => {
@@ -33,20 +48,18 @@ test('USB firmware checks, private backup and verified writes', (t) => {
     'mac/Tests/FirmwareTests.swift', '-o', executable,
   ])
 
+  writeFileSync(join(dir, 'old-table.bin'), partitionTable(4 * MiB))
+  writeFileSync(join(dir, 'old-app.bin'), image('prompty'))
+  writeFileSync(join(dir, 'other-app.bin'), image('another'))
+  writeFileSync(join(dir, 'oversize.bin'), image('prompty', 8 * MiB + 16))
   if (process.env.PROMPTY_FIRMWARE_DIR) {
     for (const file of ['prompty.bin', 'bootloader.bin', 'partition-table.bin']) {
       cpSync(join(process.env.PROMPTY_FIRMWARE_DIR, file), join(dir, file))
     }
   } else {
-    const table = Buffer.alloc(3072, 0xff)
-    table.set(Buffer.from(
-      'aa50010200900000006000006e76730000000000000000000000000000000000' +
-      'aa50010100f00000001000007068795f696e6974000000000000000000000000' +
-      'aa5000000000010000004000666163746f727900000000000000000000000000' +
-      'ebebffffffffffffffffffffffffffffd57aaa4e8317ed5f61fab3df96817446', 'hex'))
-    writeFileSync(join(dir, 'partition-table.bin'), table)
-    writeFileSync(join(dir, 'bootloader.bin'), image(false))
-    writeFileSync(join(dir, 'prompty.bin'), image(true))
+    writeFileSync(join(dir, 'partition-table.bin'), partitionTable(8 * MiB))
+    writeFileSync(join(dir, 'bootloader.bin'), image())
+    writeFileSync(join(dir, 'prompty.bin'), image('prompty', 8 * MiB))
   }
 
   const tool = join(dir, 'esptool')
@@ -108,13 +121,16 @@ esac
 
   execFileSync(executable, [dir], {
     env: { ESPTOOL_PORT: '/dev/cu.usbmodemOther' },
-    timeout: 30_000,
+    timeout: 60_000,
   })
   const app = '0x10000 ' + join(dir, 'prompty.bin')
+  const tableAndApp = '0x8000 ' + join(dir, 'partition-table.bin') + ' ' + app
   assert.deepEqual(readFileSync(join(dir, 'writes'), 'utf8').trim().split('\n'), [
     'write-flash ' + app,
-    'write-flash 0x0 ' + join(dir, 'bootloader.bin') + ' 0x8000 ' + join(dir, 'partition-table.bin') + ' ' + app,
-    'write-flash 0x8000 ' + join(dir, 'partition-table.bin') + ' ' + app,
+    'write-flash ' + tableAndApp,
+    'write-flash ' + tableAndApp,
+    'write-flash 0x0 ' + join(dir, 'bootloader.bin') + ' ' + tableAndApp,
+    'write-flash ' + tableAndApp,
     'write-flash ' + app,
     'write-flash ' + app,
     'write-flash ' + app,

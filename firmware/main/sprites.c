@@ -6,8 +6,7 @@
 #include "esp_heap_caps.h"
 #endif
 
-enum { FRAMES = 2 * SPRITES, PALETTE_SIZE = 256,
-       TYPING_HOLD = TYPING_PAUSE_MS * TYPING_FPS / 1000 };
+enum { FRAMES = 2 * SPRITES, PALETTE_SIZE = 256 };
 
 typedef struct {
     uint16_t count;
@@ -24,7 +23,11 @@ static int keyframe(int frame) {
     int index = frame % SPRITES;
     if (index < GESTURE_START) return frame;
     if (index < TYPING_START) return frame - (index - GESTURE_START) % STEPS;
-    return frame - (index - TYPING_START) % TYPING_HOLD;
+    if (index < TRANSITION_START) return frame - (index - TYPING_START) % TYPING_HOLD;
+    int start = TRANSITION_START;
+    for (int pose = LISTENING; pose < POSES && index >= start + transition_steps[pose]; pose++)
+        start += transition_steps[pose];
+    return frame - index + start;
 }
 
 static const Record *record(const uint32_t *offsets, int frame) {
@@ -153,6 +156,15 @@ static SpriteDamage changes(const uint32_t *offsets, int previous, int frame) {
     int base = frame - frame % SPRITES;
     if (previous < base || previous >= base + SPRITES) return full;
     int from = previous - base, to = frame - base;
+    if (from >= TRANSITION_START || to >= TRANSITION_START) {
+        if (keyframe(previous) != keyframe(frame)) return full;
+        // A reversed transition crosses the same pixel changes in the opposite order.
+        int first = previous < frame ? previous : frame;
+        int last = previous < frame ? frame : previous;
+        for (int i = first + 1; i <= last && damage.count >= 0; i++)
+            if (offsets[i] != offsets[i + 1]) include(&damage, record(offsets, i));
+        return damage;
+    }
     if (from == WORKING || to == WORKING) return full;
     if (group(from) == group(to) && to < GESTURE_START) {
         include(&damage, record(offsets, frame));

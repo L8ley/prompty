@@ -76,7 +76,8 @@
         <ol>
           <li>Connect the board to your Mac with the USB data cable. Close any serial monitors and choose <strong>Install or update firmware via USB</strong>. You can also find it in Prompty's Settings.</li>
           <li>Select the board's port and confirm its marking. Click <strong>Check &amp; Back Up</strong>. The first check downloads about 63 MB and verifies Espressif's USB tool and signature. Prompty restarts the board and saves a private 16 MB backup on your Mac.</li>
-          <li>Review the proposed changes. On a compatible board Prompty replaces the current app. On a blank board it also installs the bootloader and partition table. Choose <strong>Install Firmware</strong> to confirm.</li>
+          <li>Review the proposed changes. Prompty replaces the app on a compatible board and installs the bootloader and partition table on a blank board.</li>
+          <li>If prompted to expand the app partition to 8 MiB, keep the backup. Any data in the extra space could be overwritten by this or a future update. Choose <strong>Install Firmware</strong> to confirm.</li>
           <li>Keep the cable connected until you see <strong>Firmware verified</strong>. Click <strong>Done</strong> and wait for the board to restart.</li>
         </ol>
         <p>The backup can contain credentials. Keep it private. If the check fails or you cancel, see <a href="./support.html#firmware">USB recovery</a>.</p>

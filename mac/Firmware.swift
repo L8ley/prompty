@@ -89,11 +89,18 @@ struct FirmwarePayload {
     }
 
     private static let tableOffset = 0x8000
+    private static let nvsOffset = 0x9000
     private static let appOffset = 0x10000
-    private static let appLimit = 4 * 1024 * 1024
+    private static let oldAppLimit = 4 * 1024 * 1024
+    private static let appLimit = 8 * 1024 * 1024
     private static let flashBytes = 16 * 1024 * 1024
-    // ESP-IDF 5.5.5 output for firmware/partitions.csv. A different layout needs a new installation plan.
-    private static let tableSHA256 = "fd8026bff850ca0dee41c41305160317fffe604dda30a9bd5a701ac82d96fa17"
+    // ESP-IDF 5.5.5 output for the 4 MiB and 8 MiB versions of firmware/partitions.csv.
+    private static let oldTableSHA256 = "fd8026bff850ca0dee41c41305160317fffe604dda30a9bd5a701ac82d96fa17"
+    private static let tableSHA256 = "d55f770ce72c56f7766b761b56fd8783349e9620de179646fc9d1cdf8f5e7280"
+
+    private func tableHash(_ bytes: Data) -> String {
+        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
 
     private func version(_ image: Data) -> String? {
         guard image.count >= 112, image[32..<36].elementsEqual([0x32, 0x54, 0xcd, 0xab]),
@@ -104,32 +111,36 @@ struct FirmwarePayload {
     }
 
     private func hasValidBootloader(_ flash: Data) -> Bool {
-        guard flash[32..<36].elementsEqual([0x50, 0, 0, 0]), flash[40] == 0x76 else { return false }
+        guard let image = verifiedImage(in: flash.prefix(Self.tableOffset)) else { return false }
+        // ESP-IDF bounds partitions by the bootloader's configured size, even on a larger chip.
+        let flashSize16MB: UInt8 = 4
+        return image[3] >> 4 == flashSize16MB && image[32..<36].elementsEqual([0x50, 0, 0, 0]) && image[40] == 0x76
+    }
+
+    private func verifiedImage(in flash: Data) -> Data? {
+        let headerBytes = 24
+        guard flash.count >= headerBytes, flash[0] == 0xe9, (1...16).contains(flash[1]),
+              flash[12] == 9, flash[13] == 0, flash[23] == 1 else { return nil }
         // ESP-IDF appends a 32-byte SHA-256 after the last segment and a 16-byte aligned checksum.
-        var offset = 24
+        var offset = headerBytes
         for _ in 0..<flash[1] {
-            guard offset + 8 <= Self.tableOffset, offset + 8 <= flash.count else { return false }
+            guard offset + 8 <= flash.count else { return nil }
             let length = flash.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset + 4, as: UInt32.self) }
             offset += 8 + Int(UInt32(littleEndian: length))
         }
         let end = (offset / 16 + 1) * 16 + 32
-        guard end <= Self.tableOffset, end <= flash.count else { return false }
-        return validateImage(flash.prefix(end), limit: Self.tableOffset)
-    }
-
-    private func validateImage(_ image: Data, limit: Int) -> Bool {
-        image.count >= 144 && image.count <= limit && image[0] == 0xe9 &&
-        image[12] == 9 && image[13] == 0 && image[23] == 1 &&
-        image.suffix(32).elementsEqual(SHA256.hash(data: image.dropLast(32)))
+        guard end >= 144, end <= flash.count else { return nil }
+        let image = flash.prefix(end)
+        return image.suffix(32).elementsEqual(SHA256.hash(data: image.dropLast(32))) ? image : nil
     }
 
     func inspect(port: FirmwarePort, tool: ESPTool, backups: URL) throws -> FirmwarePlan {
         let application = try Data(contentsOf: app)
         let loader = try Data(contentsOf: boot)
         let partitions = try Data(contentsOf: table)
-        guard validateImage(application, limit: Self.appLimit), let target = version(application),
-              loader.count >= 144, loader.count <= Self.tableOffset, hasValidBootloader(loader),
-              SHA256.hash(data: partitions).map({ String(format: "%02x", $0) }).joined() == Self.tableSHA256
+        guard application.count <= Self.appLimit, verifiedImage(in: application)?.count == application.count,
+              let target = version(application), loader.count <= Self.tableOffset, hasValidBootloader(loader),
+              tableHash(partitions) == Self.tableSHA256
         else { throw FirmwareError("The bundled firmware failed validation. Reinstall Prompty.") }
 
         let manager = FileManager.default
@@ -177,16 +188,36 @@ struct FirmwarePayload {
         expected.replaceSubrange(Self.tableOffset..<(Self.tableOffset + partitions.count), with: partitions)
         if contents == expected { return (.resume, appFiles) }
 
-        guard contents[Self.tableOffset...].starts(with: partitions), hasValidBootloader(contents) else {
+        let installedTable = contents[Self.tableOffset...].prefix(partitions.count)
+        let isCurrentLayout = installedTable == partitions
+        guard hasValidBootloader(contents), isCurrentLayout || tableHash(installedTable) == Self.oldTableSHA256 else {
             throw FirmwareError("The bootloader or partition layout is incompatible. Nothing was written. See the firmware guide for recovery steps.")
         }
-        let current = version(Data(contents[Self.appOffset..<(Self.appOffset + 112)]))
-        return (current.map(FirmwarePlan.Action.update) ?? .replace, appFiles)
+        if isCurrentLayout {
+            let current = version(Data(contents[Self.appOffset..<(Self.appOffset + 112)]))
+            return (current.map(FirmwarePlan.Action.update) ?? .replace, appFiles)
+        }
+
+        let oldEnd = Self.appOffset + Self.oldAppLimit
+        let oldApp = Data(contents[Self.appOffset..<oldEnd])
+        guard let image = verifiedImage(in: oldApp), let current = version(image) else {
+            throw FirmwareError("Only an intact Prompty installation can be expanded. Nothing was written.")
+        }
+        // Writing the 3 KiB table erases the whole sector up to NVS.
+        let padding = installedTable.endIndex..<Self.nvsOffset
+        guard contents[padding] == expected[padding] else {
+            throw FirmwareError("The partition table sector contains other data. Nothing was written. See the firmware guide for recovery steps.")
+        }
+        let expansion = oldEnd..<(Self.appOffset + Self.appLimit)
+        return (.expand(current, containsData: contents[expansion] != expected[expansion]), tableFiles)
     }
 }
 
 struct FirmwarePlan {
-    enum Action: Equatable { case initialize, resume, replace, update(String) }
+    enum Action: Equatable {
+        case initialize, resume, replace, update(String)
+        case expand(String, containsData: Bool)
+    }
 
     fileprivate let port: FirmwarePort
     fileprivate let tool: ESPTool
@@ -197,7 +228,15 @@ struct FirmwarePlan {
     let action: Action
     let target: String
 
-    func install() throws {
+    var requiresOverwriteConsent: Bool {
+        if case .expand(_, let containsData) = action { return containsData }
+        return false
+    }
+
+    func install(hasOverwriteConsent: Bool = false) throws {
+        guard !requiresOverwriteConsent || hasOverwriteConsent else {
+            throw FirmwareError("Confirm that Prompty can overwrite data in the extra space before installing.")
+        }
         for (file, digest) in checksums {
             guard try SHA256.hash(data: Data(contentsOf: file)) == digest else {
                 throw FirmwareError("The firmware or backup changed. Check the board again.")

@@ -19,11 +19,46 @@ struct ClientTests {
         for motion in [wave, success] {
             precondition(motion.frame(at: start.addingTimeInterval(-0.1)) == nil)
             precondition(motion.frame(at: start.addingTimeInterval(1.5)) == nil)
+            var preview = PreviewMotion(IDLE, at: start.addingTimeInterval(-3.8))
+            preview.greet(motion)
+            precondition(preview.frame(at: greeting) == motion.frame(at: greeting))
+            precondition(preview.frame(at: start.addingTimeInterval(1.5)) == Int(IDLE.rawValue))
+            var typing = PreviewMotion(WORKING, at: greeting, from: preview)
+            typing.greet(motion)
+            precondition(typing.frame(at: greeting) == preview.frame(at: greeting))
+            precondition(typing.frame(at: typing.transitionEnd) == Int(TYPING_START))
+            precondition(typing.transitionEnd < start.addingTimeInterval(1))
+            let idle = PreviewMotion(IDLE, at: typing.transitionEnd, from: typing.settled)
+            precondition(idle.frame(at: idle.transitionEnd) == Int(IDLE.rawValue))
         }
+        for elapsed in [0.15, 1.15] {
+            let date = start.addingTimeInterval(elapsed)
+            guard let frame = wave.frame(at: date) else { preconditionFailure() }
+            precondition(frame >= Int(TRANSITION_START) && frame < Int(SPRITES))
+        }
+    }
+
+    static func verifyPreviewMotion() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        let idle = PreviewMotion(IDLE, at: start)
+        let typing = PreviewMotion(WORKING, at: start, from: idle)
+        let interrupted = start.addingTimeInterval(0.1)
+        let frame = typing.frame(at: interrupted)
+        precondition(frame >= Int(TRANSITION_START) && frame < Int(SPRITES))
+        precondition(typing.frame(at: start.addingTimeInterval(-1)) == typing.frame(at: start))
+        precondition(typing.frame(at: typing.transitionEnd) == Int(TYPING_START))
+        let later = typing.transitionEnd.addingTimeInterval(0.125)
+        precondition(!typing.settled.hasTransition && typing.settled.needsTimeline)
+        precondition(typing.settled.frame(at: later) == Int(sprite_index(WORKING, 125, 0, 0)))
+        let offline = PreviewMotion(OFFLINE, at: interrupted, from: typing)
+        precondition(offline.needsTimeline && offline.frame(at: interrupted) == frame)
+        precondition(offline.frame(at: offline.transitionEnd) == Int(OFFLINE.rawValue))
+        precondition(!offline.settled.needsTimeline)
     }
 
     static func main() async throws {
         verifySetupMotion()
+        verifyPreviewMotion()
         let endpoint = URL(filePath: CommandLine.arguments[1])
         guard let port = Int(CommandLine.arguments[2]) else { preconditionFailure() }
         let valid = try HostEndpoint.read(from: endpoint, port: port)

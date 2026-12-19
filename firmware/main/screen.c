@@ -21,6 +21,7 @@ static struct {
     int64_t started_us, refresh_start_us;
     uint32_t refreshes, strips, pixels, redraws, refresh_us, refresh_max_us;
     uint32_t ticks, skipped, timeouts, over_budget, max_us, direct, direct_pixels;
+    uint32_t updates, transition_ticks, transition_updates, listening_ticks, listening_updates, previews;
     bool submitted;
 } profile;
 
@@ -58,11 +59,14 @@ static void profile_report(int64_t now_ms) {
     ESP_LOGI("display_profile", "window_ms=%" PRId64 " refreshes=%" PRIu32 " strips=%" PRIu32
              " pixels=%" PRIu32 " sprite_redraws=%" PRIu32 " refresh_mean_us=%" PRIu32
              " refresh_max_us=%" PRIu32 " ticks=%" PRIu32 " skipped=%" PRIu32 " timeouts=%" PRIu32
-             " over_budget=%" PRIu32 " max_us=%" PRIu32 " direct=%" PRIu32 " direct_pixels=%" PRIu32,
+             " over_budget=%" PRIu32 " max_us=%" PRIu32 " direct=%" PRIu32 " direct_pixels=%" PRIu32
+             " updates=%" PRIu32 " transition_ticks=%" PRIu32 " transition_updates=%" PRIu32
+             " listening_ticks=%" PRIu32 " listening_updates=%" PRIu32 " previews=%" PRIu32,
              window_ms, profile.refreshes, profile.strips, profile.pixels, profile.redraws,
              profile.refreshes ? profile.refresh_us / profile.refreshes : 0, profile.refresh_max_us,
              profile.ticks, profile.skipped, profile.timeouts, profile.over_budget, profile.max_us,
-             profile.direct, profile.direct_pixels);
+             profile.direct, profile.direct_pixels, profile.updates, profile.transition_ticks, profile.transition_updates,
+             profile.listening_ticks, profile.listening_updates, profile.previews);
     memset(&profile, 0, sizeof profile);
     profile.started_us = now_us;
 }
@@ -85,7 +89,8 @@ static int page, screen = HOME;
 static int64_t active, pose_ticks, blink_at;
 static int64_t tap_tick = -1;
 static bool tap_right;
-static enum Pose pose = IDLE;
+static PoseTransition motion;
+static int start_y;
 static Model view;
 static char shown_id[HANDLE_SIZE], shown_revision[HANDLE_SIZE];
 
@@ -280,7 +285,7 @@ static void touch(int64_t now) {
         }
         tap_right = point.x >= MENU_SIZE / 2;
         tap_tick = pose_ticks;
-        if (pose == IDLE) blink_at = 0;
+        if (motion.pose == IDLE) blink_at = 0;
     } else if (next == CHOOSE_PIP || next == CHOOSE_TUCK) {
         choose_companion(next == CHOOSE_TUCK);
     } else if (next == SLEEP_NOW) {
@@ -308,6 +313,9 @@ static void refresh_model(int64_t now) {
     touch(now);
     if (view.version != model.version || view.paired != model.paired) {
         bool preview_changed = strcmp(view.transcript, model.transcript);
+#if PROMPTY_DISPLAY_PROFILE
+        if (preview_changed && model.voice == RECORDING && *model.transcript) profile.previews++;
+#endif
         bool update = view.notice_until != model.notice_until ||
                       view.voice != model.voice || view.online != model.online ||
                       view.paired != model.paired || strcmp(view.code, model.code) ||
@@ -390,6 +398,7 @@ static enum Pose expression(const Session *session) {
 }
 
 static void captions(const Session *session, int accent, bool has_notice, bool has_transcript) {
+    enum Pose pose = motion.pose;
     char context[80] = "";
     char name[sizeof session->name + 1];
     if (session) snprintf(context, sizeof(context), "%s  /  %s", session->project, session->agent);
@@ -443,7 +452,7 @@ static void layout(const Session *session, int accent, bool has_notice, bool has
     bool show_companion = dimmed || (screen != SETUP && !show_notice_detail);
     if (show_companion) lv_obj_remove_flag(canvas, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
-    if (show_companion && pose == LISTENING) lv_obj_remove_flag(meter, LV_OBJ_FLAG_HIDDEN);
+    if (show_companion && motion.pose == LISTENING) lv_obj_remove_flag(meter, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(meter, LV_OBJ_FLAG_HIDDEN);
 
     for (uint32_t i = 0; i < lv_obj_get_child_count(home); i++) {
@@ -483,7 +492,7 @@ static void show_frame(int frame, int y) {
         return;
     }
     if (last >= 0 && (old_y != y || damage.count < 0) &&
-        lv_timer_get_paused(lv_display_get_refr_timer(lv_obj_get_display(canvas)))) {
+        (old_y == y || lv_timer_get_paused(lv_display_get_refr_timer(lv_obj_get_display(canvas))))) {
         damage.count = 1;
         damage.rects[0] = panel_move(canvas, y, sprite_bounds(sprites, last), sprite_bounds(sprites, frame));
     } else if (old_y != y) {
@@ -523,27 +532,32 @@ static void show_frame(int frame, int y) {
     }
 }
 
-static void animate(int accent) {
+static int64_t pose_elapsed_ms(void) {
     // Sample once per panel pulse. Round up so 16.67 ms selects frame 1, not frame 0.
-    int64_t elapsed = (pose_ticks * 1000 + PANEL_HZ - 1) / PANEL_HZ;
-    if (!blink_at || elapsed >= blink_at + BLINK_MS) {
-        blink_at = elapsed + 2300 + esp_random() % 3700;
+    return (pose_ticks * 1000 + PANEL_HZ - 1) / PANEL_HZ;
+}
+
+static void animate(int accent) {
+    enum Pose pose = motion.pose;
+    int64_t elapsed = pose_elapsed_ms();
+    int64_t age = elapsed - motion.duration_ms;
+    if (age >= 0 && (!blink_at || age >= blink_at + BLINK_MS)) {
+        blink_at = age + 2300 + esp_random() % 3700;
         if (pose == WORKING) blink_at = typing_pause_ms(blink_at);
     }
-    int blink = blink_phase(elapsed - blink_at);
+    int blink = blink_phase(age - blink_at);
     int64_t tap_ms = tap_tick < 0 ? -1 : (pose_ticks - tap_tick) * 1000 / PANEL_HZ;
-    int frame = pose == IDLE && tap_ms >= 0 ? idle_after_tap(tap_ms, tap_right, view.snapshot.tuck, blink)
-                                            : sprite_index(pose, elapsed, view.level, blink);
-    float seconds = elapsed / 1000.f;
+    int frame = pose == IDLE && tap_ms >= 0 && age >= 0 ? idle_after_tap(tap_ms, tap_right, view.snapshot.tuck, blink)
+                                                        : pose_frame(motion, elapsed, view.level, blink);
     int drift = pose == LISTENING || pose == WORKING ? 0 : pose == SLEEP ? 1 : 3;
-    int lift = elapsed < 350 ? roundf(8 * expf(-seconds * 11) * cosf(seconds * 19)) : 0;
-    int y = SPRITE_Y + lift + (int)roundf(drift * sinf(seconds * 1.86f));
+    int y = SPRITE_Y + (int)roundf(age < 0 ? start_y * (float)-age / motion.duration_ms
+                                          : drift * sinf(age / 1000.f * 1.86f));
     if (tap_ms >= 0 && tap_ms < 400) {
         float t = tap_ms / 1000.f;
         y += roundf((pose == IDLE ? 12 : 6) * sinf(27 * t) * expf(-9 * t));
     }
     show_frame(frame + (view.snapshot.tuck ? SPRITES : 0), y);
-    if (pose == LISTENING) animate_meter(seconds, accent);
+    if (pose == LISTENING) animate_meter(elapsed / 1000.f, accent);
 }
 
 static void invalidate_home_content(void) {
@@ -567,18 +581,20 @@ static void tick(uint32_t pulses) {
     int64_t now = now_ms();
     refresh_model(now);
     power(now);
-    if (blank && pose == SLEEP) return;
+    if (blank && motion.pose == SLEEP && pose_elapsed_ms() >= motion.duration_ms) return;
     Session *session = view.snapshot.selected < 0 ? NULL : &view.snapshot.sessions[view.snapshot.selected];
     enum Pose next = expression(session);
     static bool showing_notice, showing_transcript;
     bool has_notice = view.notice_until > now;
-    pose_ticks += pulses;
-    if (pose != next) {
+    if (motion.pose != next || blank) {
+        motion = blank ? pose_still(SLEEP) : pose_change(motion, next, pose_elapsed_ms());
+        start_y = lv_obj_get_y(canvas) - SPRITE_Y;
         pose_ticks = 0;
         tap_tick = -1;
         blink_at = 0;
-        pose = next;
         dirty = true;
+    } else {
+        pose_ticks += pulses;
     }
     int accent = view.snapshot.tuck ? AMBER : MINT;
     int translation = dimmed ? 0 : offset;
@@ -620,12 +636,23 @@ static void display_loop(void *arg) {
         uint32_t pulses = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PULSE_WAIT_MS));
 #if PROMPTY_DISPLAY_PROFILE
         int64_t started = esp_timer_get_time();
+        uint32_t before = profile.refreshes + profile.direct;
 #endif
         lv_timer_handler();
         tick(pulses ? pulses : MAX_PULSES);
         if (!lv_timer_get_paused(lv_display_get_refr_timer(display))) lv_refr_now(display);
 #if PROMPTY_DISPLAY_PROFILE
         uint32_t duration = esp_timer_get_time() - started;
+        // A sprite blit and an LVGL overlay can complete in the same panel interval.
+        bool updated = profile.refreshes + profile.direct != before;
+        profile.updates += updated;
+        if (pose_elapsed_ms() < motion.duration_ms) {
+            profile.transition_ticks++;
+            profile.transition_updates += updated;
+        } else if (motion.pose == LISTENING) {
+            profile.listening_ticks++;
+            profile.listening_updates += updated;
+        }
         profile.ticks++;
         profile.skipped += pulses > 1 ? pulses - 1 : 0;
         profile.timeouts += pulses == 0;

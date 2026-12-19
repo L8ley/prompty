@@ -79,6 +79,19 @@ int main(void) {
         assert(full == sent && full == (WIDTH + 2) * (HEIGHT + 2 * (top & 1)));
         compare_redraw(display);
 
+        // A caption can already be queued when the pose changes at the same height.
+        const lv_area_t caption = {180, 388, 285, 405};
+        lv_obj_invalidate_area(root, &caption);
+        pixels[WIDTH + 1] ^= 0xffff;
+        pixels[(damage.rects[1].y2 - SPRITE_Y) * WIDTH + damage.rects[1].x2 - SPRITE_X] ^= 0xffff;
+        SpriteRect bounds = panel_move(canvas, top, damage.rects[0], damage.rects[1]);
+        sent = 0;
+        panel_blit(pixels, top, &(SpriteDamage){.count = 1, .rects = {bounds}});
+        uint32_t sprite_pixels = sent;
+        lv_refr_now(display);
+        assert(sent == sprite_pixels + lv_area_get_size(&caption));
+        compare_redraw(display);
+
         const SpriteRect all = {SPRITE_X, SPRITE_Y, SPRITE_X + WIDTH - 1, SPRITE_Y + HEIGHT - 1};
         int next_y = top == SPRITE_Y ? top - 3 : top + 5;
         SpriteDamage move = {.count = 1, .rects = {panel_move(canvas, next_y, all, all)}};

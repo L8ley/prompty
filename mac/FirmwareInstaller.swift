@@ -20,6 +20,7 @@ struct FirmwareInstaller: View {
     @State private var ports: [FirmwarePort] = []
     @State private var selected: FirmwarePort?
     @State private var confirmed = false
+    @State private var hasOverwriteConsent = false
     @State private var backup: URL?
     @State private var inspection: Task<Void, Never>?
 
@@ -67,6 +68,12 @@ struct FirmwareInstaller: View {
                     Text("This board has an unfinished installation. Finish installing Prompty \(plan.target)? Only the missing files will be written.")
                 case .replace:
                     Text("Replace the current app with Prompty \(plan.target)? The board's bootloader and storage partitions will stay in place.")
+                case .expand(let current, let containsData):
+                    Text("Install Prompty \(plan.target) over \(current)? This rewrites the partition table to expand the app partition from 4 MiB to 8 MiB. Your pairing and bootloader will stay in place.")
+                    Text("Keep the backup. If the table write is interrupted, you may need it for manual recovery.")
+                    if containsData {
+                        Toggle("The extra space contains data. I understand this installation or a future update may overwrite it.", isOn: $hasOverwriteConsent)
+                    }
                 case .update(let current):
                     if current == plan.target {
                         Text("Reinstall Prompty \(current)? Your pairing will stay on the device.")
@@ -109,6 +116,7 @@ struct FirmwareInstaller: View {
                 case .ready(let plan):
                     Button("Install Firmware") { install(plan) }
                         .buttonStyle(.borderedProminent)
+                        .disabled(plan.requiresOverwriteConsent && !hasOverwriteConsent)
                 case .failed: Button("Start Over", action: refresh)
                 default: EmptyView()
                 }
@@ -123,6 +131,7 @@ struct FirmwareInstaller: View {
 
     private func refresh() {
         confirmed = false
+        hasOverwriteConsent = false
         backup = nil
         do {
             ports = try FirmwarePort.connected()
@@ -169,10 +178,10 @@ struct FirmwareInstaller: View {
         }
         step = .writing
         Self.isBusy = true
-        Task {
+        Task { [hasOverwriteConsent] in
             defer { Self.isBusy = false }
             do {
-                try await Task.detached { try plan.install() }.value
+                try await Task.detached { try plan.install(hasOverwriteConsent: hasOverwriteConsent) }.value
                 step = .finished
             } catch {
                 step = .failed(error.localizedDescription)

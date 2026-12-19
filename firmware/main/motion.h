@@ -13,9 +13,20 @@ enum { WIDTH = 400, HEIGHT = 292, POSES = SLEEP + 1, LEVELS = 8,
        THOUGHT_START = GESTURE_START + 4 * STEPS, THOUGHT_CYCLE_MS = 1280,
        TYPING_START = THOUGHT_START + STEPS,
        PANEL_HZ = 60, TYPING_FPS = PANEL_HZ, TYPING_CYCLE_MS = 1600, TYPING_FRAMES = TYPING_CYCLE_MS * TYPING_FPS / 1000,
-       TYPING_PAUSE_MS = 3 * TYPING_CYCLE_MS / 8, SPRITES = TYPING_START + TYPING_FRAMES };
+       TYPING_PAUSE_MS = 3 * TYPING_CYCLE_MS / 8, TYPING_HOLD = TYPING_PAUSE_MS * TYPING_FPS / 1000,
+       TRANSITION_START = TYPING_START + TYPING_FRAMES };
+
+#include "transitions.h"
+
+enum { SPRITES = TRANSITION_START + TRANSITION_FRAMES };
 
 static const enum Pose blink_poses[BLINK_POSES] = { IDLE, THINKING, WORKING, WAITING, ERROR, OFFLINE };
+
+static inline int transition_start(enum Pose pose) {
+    int start = TRANSITION_START;
+    for (int i = 0; i < (int)pose; i++) start += transition_steps[i];
+    return start;
+}
 
 static inline int blink_phase(int64_t age_ms) {
     enum { CLOSE_MS = 50, OPEN_MS = 110 };
@@ -76,4 +87,69 @@ static inline int idle_after_tap(int64_t age_ms, bool right, bool tuck, int blin
     }
     // Rejoin the idle cycle at the glance toward the finger.
     return sprite_index(IDLE, age_ms + FOCUS_MS + (right ? GLANCE_MS : 0), 0, blink);
+}
+
+typedef struct {
+    enum Pose pose, from;
+    int start, duration_ms;
+    int release_frame, rest_frame, release_ms;
+} PoseTransition;
+
+static inline PoseTransition pose_still(enum Pose pose) {
+    return (PoseTransition){ .pose = pose };
+}
+
+// Negative steps unwind the previous pose. Both banks meet at idle, step zero.
+static inline int transition_step(PoseTransition motion, int64_t elapsed_ms) {
+    int steps = transition_steps[motion.pose];
+    if (elapsed_ms >= motion.duration_ms) return steps;
+    if (elapsed_ms < motion.release_ms) return -transition_steps[motion.from];
+    int end = motion.pose == IDLE ? 0 : steps + 1;
+    return motion.start + (end - motion.start) * (elapsed_ms - motion.release_ms) /
+                          (motion.duration_ms - motion.release_ms);
+}
+
+static inline int pose_frame(PoseTransition motion, int64_t elapsed_ms, int level, int blink) {
+    if (elapsed_ms >= motion.duration_ms)
+        return sprite_index(motion.pose, elapsed_ms - motion.duration_ms, level, blink);
+    if (elapsed_ms < motion.release_ms)
+        return motion.release_frame + (motion.rest_frame - motion.release_frame) * elapsed_ms / motion.release_ms;
+    int step = transition_step(motion, elapsed_ms);
+    if (!step) return IDLE;
+    if (step < 0) return transition_start(motion.from) - step - 1;
+    return transition_start(motion.pose) + step - 1;
+}
+
+static inline int rest_frame(int frame) {
+    if (frame < GESTURE_START || frame >= TRANSITION_START) return frame;
+    if (frame < TYPING_START) {
+        int phase = (frame - GESTURE_START) % STEPS;
+        return frame - phase + (phase < STEPS / 2 ? 0 : STEPS - 1);
+    }
+    // Lift the typing paw at the end of this keypress without starting a new one.
+    int index = frame - TYPING_START;
+    int phase = index % KEY_FRAMES;
+    if (!phase || (index >= TYPING_HOLD && index < TYPING_HOLD + KEY_FRAMES)) return frame;
+    int end = frame + KEY_FRAMES - phase;
+    return end < TRANSITION_START ? end : TRANSITION_START - 1;
+}
+
+static inline PoseTransition pose_change(PoseTransition motion, enum Pose next, int64_t elapsed_ms) {
+    int step = transition_step(motion, elapsed_ms);
+    enum Pose from = step < 0 || elapsed_ms < motion.release_ms ? motion.from : motion.pose;
+    if (step < 0) step = -step;
+    int start = from == next ? step : -step;
+    if (!step && elapsed_ms >= motion.duration_ms && next != IDLE) start = 1;
+    int duration = transition_ms[next];
+    if (next == IDLE && step) duration = duration * step / transition_steps[from];
+    else if (start > 1) duration -= duration * (start - 1) / transition_steps[next];
+    int frame = pose_frame(motion, elapsed_ms, 0, 0);
+    int rest = rest_frame(frame);
+    int distance = rest > frame ? rest - frame : frame - rest;
+    // Settle within the transition budget so a new request never queues behind a gesture.
+    int release = (distance * 1000 + PANEL_HZ - 1) / PANEL_HZ;
+    if (release > duration * 2 / 5) release = duration * 2 / 5;
+    if (next == IDLE && !step) duration = release;
+    return (PoseTransition){ .pose = next, .from = from, .start = start, .duration_ms = duration,
+                             .release_frame = frame, .rest_frame = rest, .release_ms = release };
 }

@@ -52,6 +52,70 @@ static void timing(void) {
     assert(sprite_index(LISTENING, 0, 100, 0) == VOICE_START + LEVELS - 1);
 }
 
+static void transitions(void) {
+    const enum Pose path[] = { IDLE, LISTENING, THINKING, WORKING, WAITING, WORKING, COMPLETED, IDLE, SLEEP };
+    const int durations[] = { 0, 100, 200, 250, 200, 250, 300, 200, 600 };
+    for (size_t i = 1; i < sizeof path / sizeof *path; i++) {
+        PoseTransition motion = pose_change(pose_still(path[i - 1]), path[i], 0);
+        assert(motion.pose == path[i] && motion.duration_ms == durations[i]);
+        for (int ms = 0; ms < durations[i]; ms++) {
+            int frame = pose_frame(motion, ms, 100, BLINK_STEPS);
+            assert(frame == IDLE || (frame >= TRANSITION_START && frame < SPRITES));
+        }
+        for (int ms = 0; ms <= GESTURE_MS; ms++) {
+            int level = ms ? 100 : 0;
+            assert(pose_frame(motion, durations[i] + ms, level, 0) == sprite_index(path[i], ms, level, 0));
+        }
+    }
+
+    PoseTransition typing = pose_change(pose_still(IDLE), WORKING, 0);
+    int laptop = pose_frame(typing, 140, 0, 0);
+    PoseTransition waiting = pose_change(typing, WAITING, 140);
+    assert(pose_frame(waiting, 0, 0, 0) == laptop);
+    int lowering = pose_frame(waiting, 40, 0, 0);
+    assert(lowering >= transition_start(WORKING) && lowering < laptop);
+
+    PoseTransition resume = pose_change(waiting, WORKING, 40);
+    assert(pose_frame(resume, 0, 0, 0) == lowering);
+    assert(pose_frame(resume, 60, 0, 0) > lowering);
+    assert(resume.duration_ms < typing.duration_ms);
+    assert(pose_frame(resume, resume.duration_ms, 0, 0) == TYPING_START);
+
+    PoseTransition listening = pose_change(waiting, LISTENING, 40);
+    assert(pose_frame(listening, 0, 0, 0) == lowering);
+    assert(pose_frame(listening, 100, 100, 0) == VOICE_START + LEVELS - 1);
+    PoseTransition released = pose_change(listening, THINKING, 80);
+    assert(pose_frame(released, 0, 0, 0) == pose_frame(listening, 80, 0, 0));
+    assert(pose_frame(released, 200, 0, 0) == THOUGHT_START);
+
+    PoseTransition sleep = pose_change(pose_still(IDLE), SLEEP, 0);
+    PoseTransition wake = pose_change(sleep, IDLE, 250);
+    assert(pose_frame(wake, 0, 0, 0) == pose_frame(sleep, 250, 0, 0));
+    assert(pose_frame(wake, wake.duration_ms - 1, 0, 0) == transition_start(SLEEP));
+    assert(pose_frame(wake, wake.duration_ms, 0, 0) == IDLE);
+
+    PoseTransition happy = pose_change(pose_still(WORKING), COMPLETED, 0);
+    int peak = pose_frame(happy, 650, 0, 0);
+    listening = pose_change(happy, LISTENING, 650);
+    assert(pose_frame(listening, 0, 0, 0) == peak);
+    int settling = pose_frame(listening, 17, 0, 0);
+    assert(settling != peak && settling >= GESTURE_START + 3 * STEPS && settling < THOUGHT_START);
+    released = pose_change(listening, THINKING, 17);
+    assert(pose_frame(released, 0, 0, 0) == settling);
+    assert(pose_frame(listening, 100, 100, 0) == VOICE_START + LEVELS - 1);
+
+    PoseTransition done = pose_change(pose_still(WORKING), COMPLETED, 100);
+    int contact = sprite_index(WORKING, 100, 0, 0);
+    assert(pose_frame(done, 0, 0, 0) == contact);
+    assert(pose_frame(done, 34, 0, 0) > contact);
+    assert(pose_frame(done, 300, 0, 0) == sprite_index(COMPLETED, 0, 0, 0));
+
+    PoseTransition glance = pose_change(pose_still(IDLE), THINKING, FOCUS_MS + 250);
+    PoseTransition back = pose_change(glance, IDLE, 20);
+    assert(pose_frame(back, 0, 0, 0) == pose_frame(glance, 20, 0, 0));
+    assert(pose_frame(back, back.duration_ms, 0, 0) == IDLE);
+}
+
 static uint16_t pixels[WIDTH * HEIGHT], panel[WIDTH * HEIGHT], reference[WIDTH * HEIGHT];
 
 static int draw(const uint32_t *sprites, int previous, int frame) {
@@ -126,6 +190,62 @@ static void interruptions(const uint32_t *sprites, int base) {
     assert(draw(sprites, end, held) == 0);
 }
 
+static void transition_artwork(const uint32_t *sprites, int base) {
+    int previous = base + IDLE;
+    draw(sprites, -1, previous);
+    int first = TRANSITION_START;
+    PoseTransition motion = pose_still(IDLE);
+    for (enum Pose pose = LISTENING; pose <= SLEEP; pose++) {
+        for (int reverse = 0; reverse < 2; reverse++) {
+            motion = pose_change(motion, reverse ? IDLE : pose, motion.duration_ms);
+            int steps = 0;
+            for (int tick = 0; tick * 1000 < motion.duration_ms * PANEL_HZ; tick++) {
+                int ms = (tick * 1000 + PANEL_HZ - 1) / PANEL_HZ;
+                int frame = base + pose_frame(motion, ms, 0, 0);
+                if (frame == previous) continue;
+                int i = reverse ? transition_steps[pose] - steps - 1 : steps;
+                assert(frame == base + first + i);
+                int count = draw(sprites, previous, frame);
+                if (steps) assert(count >= 0);
+                previous = frame;
+                steps++;
+            }
+            assert(steps == transition_steps[pose]);
+            int settled = base + pose_frame(motion, motion.duration_ms, 0, 0);
+            draw(sprites, previous, settled);
+            previous = settled;
+        }
+        first += transition_steps[pose];
+    }
+    assert(first == SPRITES);
+
+    PoseTransition working = pose_change(pose_still(IDLE), WORKING, 0);
+    previous = base + pose_frame(working, 180, 0, 0);
+    draw(sprites, -1, previous);
+    PoseTransition listening = pose_change(working, LISTENING, 180);
+    for (int ms = 0; ms <= 100; ms += 25) {
+        int frame = base + pose_frame(listening, ms, 100, 0);
+        draw(sprites, previous, frame);
+        previous = frame;
+    }
+}
+
+static void steady_laptop(const uint32_t *sprites, int base) {
+    // The lid stays still through keystrokes and blinks, including the shaded sticker edges.
+    enum { LEFT = 98, RIGHT = 292, TOP = 236, BOTTOM = 279 };
+    int first = base + TYPING_START;
+    draw(sprites, -1, first);
+    uint16_t lid[BOTTOM - TOP][RIGHT - LEFT];
+    for (int y = TOP; y < BOTTOM; y++)
+        memcpy(lid[y - TOP], pixels + y * WIDTH + LEFT, sizeof lid[0]);
+    for (int i = 1; i < TYPING_FRAMES + BLINK_STEPS; i++) {
+        int frame = i < TYPING_FRAMES ? first + i : base + sprite_index(WORKING, 0, 0, i - TYPING_FRAMES + 1);
+        draw(sprites, -1, frame);
+        for (int y = TOP; y < BOTTOM; y++)
+            assert(!memcmp(lid[y - TOP], pixels + y * WIDTH + LEFT, sizeof lid[0]));
+    }
+}
+
 static void artwork(const uint32_t *sprites) {
     for (int i = 0; i < 2 * SPRITES; i++) {
         draw(sprites, i - 1, i);
@@ -147,6 +267,8 @@ static void artwork(const uint32_t *sprites) {
             animation(sprites, base + start, STEPS);
         animation(sprites, base + TYPING_START, TYPING_FRAMES);
         interruptions(sprites, base);
+        transition_artwork(sprites, base);
+        steady_laptop(sprites, base);
     }
     draw(sprites, -1, TYPING_START + 29);
     assert(draw(sprites, TYPING_START + 29, SPRITES + TYPING_START + 31) < 0);
@@ -165,6 +287,7 @@ static void rejects_invalid_records(const uint32_t *sprites) {
 
 int main(void) {
     timing();
+    transitions();
     FILE *file = fopen("main/companions.bin", "rb");
     assert(file && !fseek(file, 0, SEEK_END));
     size_t size = ftell(file);

@@ -11,8 +11,9 @@ const blinkPoses = [0, 2, 3, 4, 6, 7]
 const blinkPhases = [.25, .56, .75, 1]
 const voiceLevels = 8
 const paletteSize = 256
+const transitionSteps = [0, 3, 4, 7, 3, 4, 3, 3, 10]
 
-function render({ crop, blinkPoses, blinkPhases, voiceLevels }) {
+function render({ crop, blinkPoses, blinkPhases, voiceLevels, transitionSteps }) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 466
   const context = canvas.getContext('2d', { willReadFrequently: true })
@@ -24,7 +25,7 @@ function render({ crop, blinkPoses, blinkPhases, voiceLevels }) {
     function sprite(state, { blink = 0, level = 0, direction = 1, elapsed = gestureSeconds, phase = 0 } = {}) {
       const pose = poses[state].slice()
       const motion = settled(state, level)
-      if (state === 3 && !blink) typing(motion, pose, phase)
+      if (state === 3) typing(motion, pose, blink ? typingPause : phase)
       motion.headX = gesture(motion, pose, state, elapsed, direction)
       motion.headY = pose[1]
       motion.tip = tipAngle(pose, level)
@@ -32,6 +33,9 @@ function render({ crop, blinkPoses, blinkPhases, voiceLevels }) {
         motion.tip += direction * sin(elapsed / gestureSeconds * tau * 2) * .1
       }
       draw(context, who, state, 'home', null, pose, 0, blink, level, 1, motion)
+      return readSprite()
+    }
+    function readSprite() {
       const { data } = context.getImageData(crop.x, crop.y, crop.width, crop.height)
       const packed = []
       for (let i = 0; i < data.length; i += 4) {
@@ -52,20 +56,31 @@ function render({ crop, blinkPoses, blinkPhases, voiceLevels }) {
         sprite(state, { elapsed: (step + .5) * gestureSeconds / gestureFrames, direction })))
     }
     banks.push(Array.from({ length: typingFrames }, (_, i) => sprite(3, { phase: i / typingFrames })))
+    for (const [state, steps] of transitionSteps.entries()) {
+      if (!steps) continue
+      banks.push(Array.from({ length: steps }, (_, i) => {
+        drawTransition(context, who, state, (i + 1) / (steps + 1))
+        return readSprite()
+      }))
+    }
     characters.push([stills, ...banks])
   }
-  document.querySelector('pre').textContent = JSON.stringify(characters)
+  const durations = entrySeconds.map(seconds => Math.round(seconds * 1000))
+  const keyFrames = typingFrames / (2 * beatsPerBurst)
+  document.querySelector('pre').textContent = JSON.stringify({ characters, durations, keyFrames })
 }
 
 function paletteFor(frequency) {
   return [...frequency.keys()].sort((a, b) => frequency.get(b) - frequency.get(a)).slice(0, paletteSize)
 }
 
-function quantize(runs, runCounts) {
+function colorTable(frames) {
   const frequency = new Map()
-  for (let j = 0; j < runs.length; j += 2) {
-    const color = runs[j + 1]
-    frequency.set(color, (frequency.get(color) ?? 0) + runs[j])
+  for (const runs of frames) {
+    for (let j = 0; j < runs.length; j += 2) {
+      const color = runs[j + 1]
+      frequency.set(color, (frequency.get(color) ?? 0) + runs[j])
+    }
   }
   const palette = paletteFor(frequency)
   const colors = new Map(palette.map(color => [color, color]))
@@ -78,6 +93,10 @@ function quantize(runs, runCounts) {
     const closest = palette.reduce((a, b) => distance(color, a) <= distance(color, b) ? a : b)
     colors.set(color, closest)
   }
+  return { palette, colors }
+}
+
+function quantize(runs, runCounts, { palette, colors }) {
   const pixels = new Uint16Array(crop.width * crop.height)
   let left = crop.width, top = crop.height, right = 0, bottom = 0
   let start = 0
@@ -164,7 +183,8 @@ function encode({ pixels, palette, bounds }, previous, rects, common) {
     // A zero run length skips one to 256 unchanged pixels. Trailing skips are implicit.
     for (let skip = i - start; skip > 0; skip -= maxSkip) words.push(Math.min(maxSkip, skip) - 1)
     let end = i + 1
-    while (end - i < maxRun && pixels[end] === pixels[i] && pixels[end] !== previous?.pixels[end]) end++
+    // Extending a solid run across unchanged pixels costs less than splitting it with skips.
+    while (end - i < maxRun && pixels[end] === pixels[i]) end++
     words.push((end - i) << 8 | indices.get(pixels[i]))
     i = end
   }
@@ -175,18 +195,24 @@ function encode({ pixels, palette, bounds }, previous, rects, common) {
 
 function packCharacter(banks) {
   const runCounts = new Map()
-  const [stills, ...animations] = banks.map(bank => bank.map(runs => quantize(runs, runCounts)))
+  const voiceStart = banks[0].length - voiceLevels
+  const blinkStart = voiceStart - blinkPoses.length * blinkPhases.length
+  const typingIndex = banks.length - transitionSteps.length
+  // Typing pauses use blink frames from the stills, so their colors must match.
+  const shared = colorTable([...banks[0], ...banks[typingIndex]])
+  const [stills, ...animations] = banks.map((bank, i) => {
+    const table = i === 0 || i === typingIndex ? shared : colorTable(bank)
+    return bank.map(runs => quantize(runs, runCounts, table))
+  })
   const common = paletteFor(runCounts)
   assert.equal(common.length, paletteSize)
-  const typing = animations.at(-1)
+  const typing = animations[typingIndex - 1]
   const typingHold = typing.length * 3 / 8
   const rects = new Map()
   function sharedDamage(base, frames) {
     const changes = damage(base, frames)
     for (const frame of [base, ...frames]) rects.set(frame, changes)
   }
-  const voiceStart = stills.length - voiceLevels
-  const blinkStart = voiceStart - blinkPoses.length * blinkPhases.length
   for (const [i, state] of blinkPoses.entries()) {
     const index = blinkStart + i * blinkPhases.length
     const base = state === 3 ? typing[typingHold] : stills[state]
@@ -214,15 +240,18 @@ const source = readFileSync(new URL('../web/companion.js', import.meta.url), 'ut
 const dir = mkdtempSync(join(tmpdir(), 'prompty-art-'))
 try {
   const html = join(dir, 'art.html')
-  const layout = JSON.stringify({ crop, blinkPoses, blinkPhases, voiceLevels })
+  const layout = JSON.stringify({ crop, blinkPoses, blinkPhases, voiceLevels, transitionSteps })
   writeFileSync(html, `<body id="simulator" hidden><canvas id="face"></canvas><button id="pause"></button><pre></pre>
     <script>${source}</script><script>(${render.toString()})(${layout})</script></body>`)
   const output = execFileSync(process.env.CHROME ?? 'chromium',
     ['--headless', '--dump-dom', '--disable-gpu', '--user-data-dir=' + dir, pathToFileURL(html).href],
     { encoding: 'utf8', maxBuffer: 64_000_000 })
-  const characters = JSON.parse(output.match(/<pre>(\[.*\])<\/pre>/)[1])
+  const { characters, durations, keyFrames } = JSON.parse(output.match(/<pre>(\{.*\})<\/pre>/)[1])
   assert.equal(characters.length, 2)
-  for (const banks of characters) assert.deepEqual(banks.map(bank => bank.length), [41, 24, 24, 24, 24, 24, 96])
+  assert.equal(durations.length, transitionSteps.length)
+  assert(durations.every(ms => Number.isInteger(ms) && ms > 0))
+  assert(Number.isInteger(keyFrames) && keyFrames > 0)
+  for (const banks of characters) assert.deepEqual(banks.map(bank => bank.length), [41, 24, 24, 24, 24, 24, 96, ...transitionSteps.slice(1)])
   const sprites = characters.flatMap(packCharacter)
   const offsets = Buffer.alloc(4 * (sprites.length + 1))
   let offset = offsets.length
@@ -235,6 +264,13 @@ try {
   size.writeUInt32LE(offset)
   const compressed = deflateSync(Buffer.concat([offsets, ...sprites]), { level: 9 })
   writeFileSync(new URL('main/companions.bin', import.meta.url), Buffer.concat([size, compressed]))
+  writeFileSync(new URL('main/transitions.h', import.meta.url), `// Generated by firmware/artwork.mjs with companions.bin.
+#pragma once
+
+enum { TRANSITION_FRAMES = ${transitionSteps.reduce((sum, steps) => sum + steps, 0)}, KEY_FRAMES = ${keyFrames} };
+static const int transition_steps[POSES] = { ${transitionSteps.join(', ')} };
+static const int transition_ms[POSES] = { ${durations.join(', ')} };
+`)
 } finally {
   rmSync(dir, { recursive: true })
 }

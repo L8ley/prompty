@@ -28,11 +28,15 @@ python -m unittest discover -s tests -v
 )
 ```
 
-The firmware and the Mac preview share the RGB565 sprite pack and C decoder. The native motion test needs the system zlib headers and library. To regenerate the pack after editing [the shared art](../web/companion.js), set `CHROME` to the path of a Chromium executable and run `node artwork.mjs` in this directory. Rerun the native motion test and rebuild.
+The firmware and the Mac preview share the RGB565 sprite pack and C decoder. The native motion test needs the system zlib headers and library. After editing [the shared art or transition timing](../web/companion.js), set `CHROME` to the path of a Chromium executable and run `node artwork.mjs` in this directory. Keep the generated `main/companions.bin` and `main/transitions.h` together. Rerun the native motion test and rebuild.
+
+Each pose has an entrance that plays in reverse on the way back to idle. A new state can interrupt either direction. The motion uses part of the new state's transition time to finish a keystroke or settle a gesture. Audio capture and the recording meter start independently of the pose.
 
 At boot, Prompty expands the pack into PSRAM. The display task follows the panel's refresh signal on GPIO 13. Typing uses 96 samples over 1.6 seconds and gestures use 24 over 800 ms. Intentional pauses reuse the last image. The decoder updates the canvas and sends changed regions through the same two DMA buffers as LVGL.
 
-For display profiling, build with `idf.py -DPROMPTY_DISPLAY_PROFILE=ON build`. The USB monitor reports five-second totals. Compare `ticks` with `skipped` panel pulses and `timeouts` with no signal. `over_budget` counts updates taking more than 16.67 ms through DMA completion. `sprite_redraws` includes both direct and LVGL updates. The LVGL refresh counters exclude direct transfers. Rebuild with `-DPROMPTY_DISPLAY_PROFILE=OFF` to disable the counters.
+For display profiling, build with `idf.py -DPROMPTY_DISPLAY_PROFILE=ON build`. The USB monitor reports five-second totals. Divide `updates` by `window_ms / 1000` for screen updates per second. The counter measures completed transfers to the panel. A tick that sends both a sprite and an LVGL overlay counts once. A held frame with no transfers counts only toward `ticks`.
+
+Compare `transition_updates` with `transition_ticks` during pose changes and `listening_updates` with `listening_ticks` after the listening pose settles. `previews` counts changed, nonempty transcripts during recording. The profiler logs no words. `skipped` counts missed panel pulses, `timeouts` counts waits without a signal and `over_budget` counts ticks taking more than 16.67 ms through DMA completion. Rebuild with `-DPROMPTY_DISPLAY_PROFILE=OFF` to disable profiling.
 
 To check panel transfers and the transcript on a virtual 466 × 466 RGB565 display, run these commands inside `firmware` after the first firmware build. They compare partial updates with full redraws and check the transcript during movement, corrections and confirmation.
 
@@ -54,7 +58,9 @@ In the packaged Mac app, open Settings and choose **Install or update firmware v
 
 Run **Check & Back Up** again with the same installer. If only the bundled bootloader was written to an empty board, Prompty can complete the partition table and app. If the complete bootloader and table are present, Prompty can write the app partition again. Verify that the device reconnects over Bluetooth after it restarts.
 
-A partially written bootloader, damaged partition table or unfamiliar layout requires manual recovery. Stop and preserve the backup. Use the checks below to inspect the layout against the original backup for this exact board. If the original layout is different, use the manufacturer's recovery instructions for that board revision. Do not write a backup from a different board or erase the device to bypass validation.
+An installer with the 8 MiB layout can expand an intact 4 MiB Prompty installation. It keeps the bootloader, pairing and settings in place. If the extra space contains data, the installer asks for separate confirmation because a larger app could overwrite it. Keep the full backup even after a successful upgrade. Older installers reject the expanded layout.
+
+If the table write was interrupted, check the table sector at `0x8000` against the original backup for this exact board. If only that sector is damaged and the original 4 MiB app is still intact, restore the original 4096-byte table sector at `0x8000` before retrying. If the 8 MiB table is intact, retry the app installation with the matching installer. For a damaged bootloader or unfamiliar layout, stop and follow the manufacturer's recovery instructions for that board revision. Never use another board's backup or erase the device to bypass validation.
 
 ## Replace an existing app
 
@@ -71,14 +77,16 @@ dd if="$backup/flash.bin" of="$backup/table.bin" bs=4096 skip=8 count=1
 python "$IDF_PATH/components/partition_table/gen_esp32part.py" "$backup/table.bin"
 ```
 
-Save the 16,777,216-byte backup somewhere durable. The commands below assume a compatible ESP-IDF bootloader, an unencrypted development board with secure boot disabled and a partition table matching [partitions.csv](partitions.csv). The factory app must start at 0x10000 and have 4 MiB available. Stop if the layout differs. Do not run a full flash over an existing installation.
+Save the 16,777,216-byte backup somewhere durable. The commands below assume a bootloader configured for 16 MiB, an unencrypted development board with secure boot disabled and a partition table matching [partitions.csv](partitions.csv). The factory app must start at 0x10000 and have 8 MiB available. Stop if the layout differs. Use the Mac installer that offers expansion for a 4 MiB installation. Do not run a full flash over an existing installation.
 
 ```sh
 python -m esptool --chip esp32s3 --port "$PORT" write_flash 0x10000 build/prompty.bin
 idf.py -p "$PORT" monitor
 ```
 
-Look for `Display ready. Touch ready.` and `Bluetooth advertising`. Exit the monitor with Ctrl+]. To restore the previous app on the same board, extract the original app partition with `dd if="$backup/flash.bin" of="$backup/app.bin" bs=65536 skip=1 count=64` and write that file at 0x10000 instead. This preserves current NVS contents.
+Look for `Display ready. Touch ready.` and `Bluetooth advertising`. Exit the monitor with Ctrl+].
+
+To restore an app on the same board with the same layout, extract the app partition with `dd if="$backup/flash.bin" of="$backup/app.bin" bs=65536 skip=1 count=128` for 8 MiB. Use `count=64` only when both the backup and the board have the older 4 MiB partition. Write that file at 0x10000 instead. This replaces the entire app partition and preserves current NVS contents.
 
 ## Pair and use
 

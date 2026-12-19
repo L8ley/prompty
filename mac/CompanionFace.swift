@@ -61,8 +61,10 @@ struct CompanionFace: View {
     let compact: Bool
     let motion: SetupMotion?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var started = Date()
+    @State private var playback: PreviewMotion?
     @State private var isWindowVisible = false
+
+    private var canAnimate: Bool { isWindowVisible && !reduceMotion }
 
     private var pose: Pose {
         preview ? IDLE : host.selection?.activity.pose ?? (host.snapshot == nil ? OFFLINE : IDLE)
@@ -87,16 +89,25 @@ struct CompanionFace: View {
             casing
             VStack(spacing: 4) {
                 Group {
-                    if isWindowVisible && !reduceMotion && pose != OFFLINE {
-                        TimelineView(.animation(minimumInterval: 1 / Self.previewFPS)) { tick in
+                    if let playback, canAnimate && playback.needsTimeline {
+                        let fps = playback.hasTransition ? Double(PANEL_HZ) : Self.previewFPS
+                        TimelineView(.animation(minimumInterval: 1 / fps)) { tick in
+                            let finished = playback.hasTransition && tick.date >= playback.transitionEnd
                             artwork(at: tick.date)
+                                .onChange(of: finished, initial: true) {
+                                    if finished { self.playback = playback.settled }
+                                }
                         }
                     } else {
                         artwork(at: Date())
                     }
                 }
                 .frame(width: glass * 0.82, height: glass * 0.82 * CGFloat(HEIGHT) / CGFloat(WIDTH))
-                .onChange(of: pose) { started = Date() }
+                .onChange(of: pose, initial: true) { previous, next in
+                    playback = PreviewMotion(next, at: Date(), from: canAnimate && previous != next ? playback : nil)
+                    if previous == next, let motion { playback?.greet(motion) }
+                }
+                .onChange(of: motion) { if let motion { playback?.greet(motion) } }
                 if !compact {
                     Text(caption).font(.system(size: 17, weight: .semibold)).foregroundStyle(accent)
                     if let item = host.selection {
@@ -132,9 +143,8 @@ struct CompanionFace: View {
     }
 
     private func artwork(at date: Date) -> Artwork {
-        let ms = reduceMotion ? 0 : Int64(max(0, date.timeIntervalSince(started)) * 1000)
-        let greeting = reduceMotion ? nil : motion?.frame(at: date)
-        let sprite = greeting ?? Int(sprite_index(pose, ms, 0, 0))
+        let animated = reduceMotion ? nil : playback?.frame(at: date)
+        let sprite = animated ?? Int(sprite_index(pose, 0, 0, 0))
         let frame = sprite + (host.snapshot?.companion == .tuck ? Int(SPRITES) : 0)
         return Artwork(name: "pose-\(frame)")
     }
