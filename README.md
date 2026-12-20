@@ -21,7 +21,7 @@ Swipe up and tap a session. Hold **BOOT** to speak and release to reply in the s
 
 Use the standard [Waveshare ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm), a USB data cable and a Mac running macOS 14 or later. The 1.75C is unsupported. Voice replies require a verified Codex CLI 0.178.0 or 0.179.0 session.
 
-[Download Prompty for Apple silicon](https://github.com/L8ley/prompty/releases/download/v0.2.1/Prompty-7-arm64.dmg) to install the app and set up the board over USB. You can also build the [Mac app](https://l8ley.github.io/prompty/developers.html#source) and [firmware](firmware/README.md) from source.
+[Download Prompty for Apple silicon](https://github.com/L8ley/prompty/releases/download/v0.2.2/Prompty-8-arm64.dmg) to install the app and set up the board over USB. You can also build the [Mac app](https://l8ley.github.io/prompty/developers.html#source) and [firmware](firmware/README.md) from source.
 
 [Agent support](https://l8ley.github.io/prompty/using.html#agents) · [Controls](https://l8ley.github.io/prompty/using.html#controls) · [Privacy](https://l8ley.github.io/prompty/support.html#privacy)
 
