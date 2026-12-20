@@ -70,7 +70,18 @@ static void pack_strip(uint16_t *out, const uint16_t *pixels, int canvas_y, cons
     }
 }
 
-uint32_t panel_blit(const uint16_t *pixels, int canvas_y, const SpriteDamage *damage) {
+static bool overlaps_foreground(lv_obj_t *canvas, const lv_area_t *area) {
+    lv_obj_t *overlay;
+    for (int i = 1; (overlay = lv_obj_get_sibling(canvas, i)); i++) {
+        lv_area_t overlap = *area;
+        if (lv_obj_area_is_visible(overlay, &overlap)) return true;
+    }
+    return false;
+}
+
+uint32_t panel_blit(lv_obj_t *canvas, const SpriteDamage *damage) {
+    const uint16_t *pixels = lv_canvas_get_buf(canvas);
+    int canvas_y = lv_obj_get_y(canvas);
     const SpriteRect full = {SPRITE_X, SPRITE_Y, SPRITE_X + WIDTH - 1, SPRITE_Y + HEIGHT - 1};
     int count = damage->count < 0 ? 1 : damage->count;
     int dy = canvas_y - SPRITE_Y;
@@ -80,6 +91,11 @@ uint32_t panel_blit(const uint16_t *pixels, int canvas_y, const SpriteDamage *da
         SpriteRect rect = damage->count < 0 ? full : damage->rects[i];
         lv_area_t area = {rect.x1, rect.y1 + dy, rect.x2, rect.y2 + dy};
         align_area(&area);
+        // Blitting under a label erases it until the next LVGL transfer.
+        if (overlaps_foreground(canvas, &area)) {
+            lv_obj_invalidate_area(lv_obj_get_parent(canvas), &area);
+            continue;
+        }
         sent += lv_area_get_size(&area);
         int rows = (strip_pixels / lv_area_get_width(&area)) & ~1;
         for (int y = area.y1; y <= area.y2; y += rows) {

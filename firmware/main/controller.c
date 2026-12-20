@@ -64,7 +64,6 @@ static const char *request_blocker(void) {
 }
 
 bool can_start_voice(void) {
-    if (model.screen == ASLEEP) return false;
     if (model.screen == IN_MENU) model.screen = SHOW_HOME;
     const char *blocker = request_blocker();
     if (blocker) notice(blocker);

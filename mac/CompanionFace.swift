@@ -149,20 +149,20 @@ struct CompanionFace: View {
         return Artwork(name: "pose-\(frame)")
     }
 
+    private func sideButton(at degrees: Double, colors: [UInt32]) -> some View {
+        RoundedRectangle(cornerRadius: diameter * 0.011)
+            .fill(LinearGradient(colors: colors.map(Color.init(rgb:)), startPoint: .top, endPoint: .bottom))
+            .frame(width: diameter * 0.05, height: diameter * 0.10)
+            .offset(x: diameter * 0.492)
+            .rotationEffect(.degrees(degrees))
+    }
+
     private var casing: some View {
         let metal: [UInt32] = [0xfffef8, 0xbcb6ac, 0xfaf6ed, 0xbbb6ae, 0x938f86, 0xf2f0e9, 0xb6b0a5,
                                0x969288, 0xfbf9f1, 0xacaaa3, 0xd3d0ca, 0xfffffb, 0xfffef8]
         return ZStack {
-            RoundedRectangle(cornerRadius: diameter * 0.02)
-                .fill(LinearGradient(colors: [0x959086, 0xffffff, 0xbdb7ac, 0x857f74, 0x554f43].map(Color.init(rgb:)),
-                                     startPoint: .top, endPoint: .bottom))
-                .frame(width: diameter * 0.07, height: diameter * 0.11)
-                .offset(x: -diameter * 0.48)
-            RoundedRectangle(cornerRadius: diameter * 0.02)
-                .fill(LinearGradient(colors: [0xb3501b, 0xffad6a, 0xff882d, 0xff7721, 0xdb5d0c, 0x722d08].map(Color.init(rgb:)),
-                                     startPoint: .top, endPoint: .bottom))
-                .frame(width: diameter * 0.07, height: diameter * 0.15)
-                .offset(x: diameter * 0.488)
+            sideButton(at: -34, colors: [0x959086, 0xffffff, 0xbdb7ac, 0x857f74, 0x554f43])
+            sideButton(at: 34, colors: [0xb3501b, 0xffad6a, 0xff882d, 0xff7721, 0xdb5d0c, 0x722d08])
             Circle().fill(LinearGradient(colors: [.white, Color(rgb: 0x423e35)], startPoint: .topLeading, endPoint: .bottomTrailing))
             Circle().fill(AngularGradient(colors: metal.map(Color.init(rgb:)), center: .center, angle: .degrees(-125)))
                 .padding(diameter * 0.008).offset(y: -diameter * 0.006)

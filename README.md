@@ -15,7 +15,9 @@
 
 **Prompty is a handheld Bluetooth companion for Codex.** Start a task in your terminal and step away. On the round display, Pip and Tuck type while Codex works and raise a hand when it needs you.
 
-Swipe up and tap a session. Hold **BOOT** to speak and release to reply in the selected conversation. Your Mac transcribes your voice locally and sends only the final text to your agent. Approvals stay on your computer.
+Swipe up to choose a conversation. Hold **BOOT** on the lower right to speak and release to send. Your Mac transcribes your voice locally and sends only the final text to your agent. Approvals stay on your computer.
+
+Press **PWR** on the upper right to put the display to sleep or wake it. Hold it to power off the board.
 
 ## Build one
 

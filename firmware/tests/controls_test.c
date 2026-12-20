@@ -4,6 +4,8 @@
 static void check_button(void) {
     Button button = {0};
     assert(button_event(&button, true, true, false) == NONE);
+    assert(button_event(&button, false, false, false) == NONE);
+    assert(button_event(&button, true, true, false) == NONE);
     assert(button_event(&button, false, true, false) == NONE);
     assert(button_event(&button, true, true, false) == BEGIN);
     assert(button_event(&button, true, true, true) == CANCEL);
@@ -18,6 +20,23 @@ static void check_button(void) {
     assert(button_event(&button, true, true, false) == FRAME);
     assert(button_event(&button, true, true, false) == FRAME);
     assert(button_event(&button, false, true, false) == END);
+}
+
+static void check_power(void) {
+    int64_t pressed_at = 0;
+    assert(!power_click(&pressed_at, POWER_UP, true, 100));
+    assert(!power_click(&pressed_at, POWER_DOWN, true, 200));
+    assert(!power_click(&pressed_at, 0, true, 250) && pressed_at == 200);
+    assert(power_click(&pressed_at, POWER_UP, true, 300) && !pressed_at);
+    assert(!power_click(&pressed_at, POWER_UP, true, 350));
+    assert(power_click(&pressed_at, POWER_DOWN | POWER_UP, true, 400));
+    assert(!power_click(&pressed_at, POWER_DOWN, true, 500));
+    assert(!power_click(&pressed_at, POWER_UP, true, 1300) && !pressed_at);
+    assert(!power_click(&pressed_at, POWER_DOWN, false, 1400));
+    assert(!power_click(&pressed_at, POWER_UP, true, 1500));
+    assert(!power_click(&pressed_at, POWER_DOWN, true, 1600));
+    assert(!power_click(&pressed_at, 0, false, 1650) && !pressed_at);
+    assert(!power_click(&pressed_at, POWER_UP, true, 1700));
 }
 
 static Gesture gesture(int x, int y, int dx, int dy) {
@@ -65,25 +84,25 @@ static void check_picker(void) {
 }
 
 static void check_settings(void) {
-    assert(navigate(SETTINGS, 0, 0, gesture(150, 260, 0, 0)) == CHOOSE_PIP);
-    assert(navigate(SETTINGS, 0, 0, gesture(300, 260, 0, 1)) == CHOOSE_TUCK);
-    assert(navigate(SETTINGS, 0, 0, gesture(233, 260, 0, 0)) == SETTINGS);
-    assert(navigate(SETTINGS, 0, 0, gesture(200, 340, 0, 0)) == SLEEP_NOW);
+    assert(navigate(SETTINGS, 0, 0, gesture(150, 292, 0, 0)) == CHOOSE_PIP);
+    assert(navigate(SETTINGS, 0, 0, gesture(300, 292, 0, 1)) == CHOOSE_TUCK);
+    assert(navigate(SETTINGS, 0, 0, gesture(233, 292, 0, 0)) == SETTINGS);
+    assert(navigate(SETTINGS, 0, 0, gesture(200, 340, 0, 0)) == SETTINGS);
     assert(navigate(SETTINGS, 0, 0, gesture(200, 340, 0, 80)) == SETTINGS);
     assert(navigate(SETTINGS, 0, 0, gesture(200, 45, 0, 0)) == HOME);
-    Gesture tap = gesture(233, 180, 0, 0);
+    Gesture tap = gesture(233, 212, 0, 0);
     assert(!adjusts_brightness(tap, true));
     assert(adjusts_brightness(tap, false));
-    assert(!adjusts_brightness(gesture(210, 215, 0, -5), false));
+    assert(!adjusts_brightness(gesture(210, 247, 0, -5), false));
     assert(brightness_at(0) == 10);
     assert(brightness_at(262) == 50);
     assert(brightness_at(465) == 100);
-    Gesture slide = gesture(233, 180, 80, 0);
+    Gesture slide = gesture(233, 212, 80, 0);
     assert(adjusts_brightness(slide, true));
     update_gesture(&slide, 240, 85);
     assert(adjusts_brightness(slide, false));
     assert(navigate(SETTINGS, 0, 0, slide) == SETTINGS);
-    Gesture dismiss = gesture(233, 180, 2, -80);
+    Gesture dismiss = gesture(233, 212, 2, -80);
     assert(!adjusts_brightness(dismiss, false));
     assert(navigate(SETTINGS, 0, 0, dismiss) == HOME);
 }
@@ -111,15 +130,15 @@ static void check_motion(void) {
     const int durations[] = {260, 230, 200};
     for (int i = 0; i < 3; i++) {
         int duration = durations[i];
-        assert(settle_offset(-40, 0, 0, duration) == -40);
-        assert(settle_offset(-40, 0, duration / 2, duration) == -10);
-        assert(settle_offset(426, 0, duration + 1, duration) == 0);
+        assert(ease_out(-40, 0, 0, duration) == -40);
+        assert(ease_out(-40, 0, duration / 2, duration) == -10);
+        assert(ease_out(426, 0, duration + 1, duration) == 0);
         int previous = 0;
         for (int ms = 1; ms <= duration; ms++) {
-            int offset = settle_offset(0, 466, ms, duration);
+            int offset = ease_out(0, 466, ms, duration);
             assert(offset >= previous && offset <= 466);
             assert((offset == 466) == (ms == duration));
-            assert(settle_offset(0, -466, ms, duration) == -offset);
+            assert(ease_out(0, -466, ms, duration) == -offset);
             previous = offset;
         }
     }
@@ -127,6 +146,7 @@ static void check_motion(void) {
 
 int main(void) {
     check_button();
+    check_power();
     check_home();
     check_picker();
     check_settings();

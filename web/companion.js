@@ -473,6 +473,47 @@ function drawTransition(context,who,state,progress){
  const {pose,movement}=transitionFrame(state,progress,{pose:poses[0],movement:settled(0,0)})
  draw(context,who,state,'home',null,pose,0,0,0,1,movement)
 }
+function drawButtonGuides(c,mode){
+ const mic=new Path2D('M-3.05 -5 A3.05 3.05 0 0 1 3.05 -5 V-.45 A3.05 3.05 0 0 1 -3.05 -.45 Z M-5.85 -.55 A5.85 5.85 0 0 0 5.85 -.55 M0 5.45V8.3 M-2.35 8.3 H2.35')
+ for(const upper of [true,false]){
+  const angle=(upper?-34:34)*Math.PI/180
+  const color=upper?'#ffb674':'#79f2db'
+  const active=mode===(upper?'power':'recording')
+  const ink=active?color:'#c2cacf'
+  c.save()
+  c.translate(233,233)
+  c.rotate(angle)
+  c.globalAlpha=mode===(upper?'recording':'power')?.43:1
+  c.lineCap=c.lineJoin='round'
+  const span=58
+  const fade=c.createLinearGradient(0,-span,0,span)
+  const shoulder=active?'ec':'a6',edge=active?'80':'41'
+  for(const [stop,alpha] of [[0,'00'],[.15,edge],[.35,shoulder],[.5,active?'ff':'bd'],[.65,shoulder],[.85,edge],[1,'00']]){
+   fade.addColorStop(stop,ink+alpha)
+  }
+  c.strokeStyle=fade
+  c.lineWidth=active?1.6:1.2
+  c.beginPath()
+  for(let i=-160;i<=160;i++){
+   const t=i/160,y=t*span
+   const x=Math.sqrt(233*233-y*y)-28*Math.pow(1-t*t,3)
+   c.lineTo(x,y)
+  }
+  c.stroke()
+  c.translate(219,0)
+  c.rotate(-angle)
+  c.strokeStyle=active?color:'#d2d8db'
+  c.lineWidth=upper?1.7:1.6
+  if(upper){
+   c.beginPath()
+   c.arc(0,1,6.4,-.3*Math.PI,1.3*Math.PI)
+   c.moveTo(0,-7.5)
+   c.lineTo(0,0)
+   c.stroke()
+  }else c.stroke(mic)
+  c.restore()
+ }
+}
 function draw(c,who,state,view,session,a,t,blink,level,alpha,m){
  c.save()
  c.fillStyle='#000';c.fillRect(0,0,466,466)
@@ -480,9 +521,9 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha,m){
  const {accent,draw:drawCompanion}=companions[who]
  const waiting=state===4,down=state===7,sleep=state===8
  const hasTallEars=drawCompanion===tuck
- if(session&&!session.live){
-  if(view==='blank'){c.restore();return}
-  const offset=drawSampleMenu(c,session,accent)
+ const sample=session&&!session.live
+ const offset=sample?drawSampleMenu(c,session,accent):0
+ if(offset){
   if(Math.abs(offset)===face.height){c.restore();return}
   c.translate(0,offset)
  }
@@ -509,6 +550,11 @@ function draw(c,who,state,view,session,a,t,blink,level,alpha,m){
  if(alpha<1){
   c.fillStyle='rgba(0,0,0,'+(1-alpha)+')'
   c.fillRect(0,0,466,466)
+ }
+ const showGuides=sample?!offset&&!panelOffset(view):session?.guides
+ if(showGuides){
+  if(sample&&(view==='blank'||powerPressedAt!==undefined))drawButtonGuides(c,'power')
+  else if(!sleep)drawButtonGuides(c,state===1?'recording':'rest')
  }
  if(sleep||!session){c.restore();return}
  if(!session.live)drawSampleStatus(c,session,down)

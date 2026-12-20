@@ -64,17 +64,17 @@ p, dd { margin: 14px 0 0; color: #58574f; text-wrap: pretty }
   content: "";
   position: absolute;
   z-index: -1;
-  width: 6%;
-  top: 44.5%;
-  height: 11%;
-  left: -1.4%;
+  width: 5%;
+  height: 10%;
+  top: 49.75%;
+  left: 50%;
+  transform-origin: 0 0;
+  transform: rotate(var(--angle, -34deg)) translate(934%, -50%);
   border-radius: 22%;
   background: linear-gradient(#959086, #fff, #bdb7ac, #857f74, #554f43);
 }
 .dial::after {
-  top: 42.5%;
-  height: 15%;
-  left: 96.3%;
+  --angle: 34deg;
   background: linear-gradient(#b3501b, #ffad6a 10%, #ff882d 34%, #ff7721 68%, #db5d0c 88%, #722d08);
   box-shadow: inset -2px 0 1px #ffca8e96;
 }

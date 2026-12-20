@@ -74,9 +74,10 @@ static void record(void *arg) {
         if (!button.recording) {
             vTaskDelay(pdMS_TO_TICKS(POLL_MS));
             xSemaphoreTake(model_lock, portMAX_DELAY);
-            if (button.armed && model.voice == READY) start_capture(&capture);
+            bool awake = model.screen != ASLEEP;
+            if (button.armed && awake && model.voice == READY) start_capture(&capture);
             bool pressed = gpio_get_level(TALK_KEY) == 0;
-            if (button_event(&button, pressed, true, false) == BEGIN) button.recording = begin_recording();
+            if (button_event(&button, pressed, awake, false) == BEGIN) button.recording = begin_recording();
             xSemaphoreGive(model_lock);
             continue;
         }

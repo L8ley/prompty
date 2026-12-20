@@ -1,6 +1,6 @@
 'use strict'
 
-const sessions = [{ live: true, caption: 'Working', subtitle: 'Prompty  /  Codex' }]
+const sessions = [{ live: true, guides: true, caption: 'Working', subtitle: 'Prompty  /  Codex' }]
 const sampleAmplitude = () => .5 + .24 * sin(clock * 7) + .18 * cos(clock * 19)
 const picker = document.querySelectorAll('.picker button')
 const talk = $('#talk')

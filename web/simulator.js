@@ -67,7 +67,7 @@ function replay(){
  demoTask.progress=setTimeout(()=>{
   demoTask.step='question'
   demoTask.state=idle
-  if(inDemo()&&!recording)change(idle,view)
+  if(inDemo()&&!recording&&view!=='blank')change(idle,view)
  },fixMs)
 }
 function setMode(demo){
@@ -104,19 +104,18 @@ portraits.forEach((button,i)=>{
 $('main').addEventListener('click',event=>{
  if(event.detail)event.target.closest('button')?.blur()
 })
-const talk=$('#talk'),side=$('#side'),input=$('#audio')
-const sampleWordMs=310,recordingLimitMs=120_000,holdMs=700,holdSlop=20
+const talk=$('#talk'),side=$('#side'),power=$('#power'),input=$('#audio')
+const sampleWordMs=310,recordingLimitMs=120_000,holdMs=700,holdSlop=20,powerHoldMs=800
 const meterRefreshMs=100
 const previewWidth=242,fadeWidth=36,slideSeconds=.18,maxSlide=96
 const topEdge=face.height*.21,swipe=face.height*.14
 const openMs=260,closeMs=230,cancelMs=200
 const rowTop=125,rowHeight=89
-const slider={x:70,y:148,width:326,height:65}
+const slider={x:70,y:180,width:326,height:65}
 const sliderLead=Math.floor(slider.width*.18),sliderSpan=slider.width-sliderLead
 const minBrightness=10,maxBrightness=100,defaultBrightness=55,brightnessStep=5,battery=78
-const choices=[slider.x,238].map(x=>({x,y:231,width:158,height:66}))
-const sleepButton={x:116,y:315,width:234,height:47}
-let recording,gestureStart,slide,previewAt=0,brightness=defaultBrightness
+const choices=[slider.x,238].map(x=>({x,y:263,width:158,height:66}))
+let recording,gestureStart,slide,powerPressedAt,previewAt=0,brightness=defaultBrightness
 
 function drawSampleStatus(c,session,down){
  drawConnection(c,down)
@@ -141,19 +140,19 @@ function drawSettings(c,accent){
  path(c,'M221 53l12-12 12 12',null,'#95a5ad',3)
  const down=state===offline,ink='#c8d5d9'
  const iconX=down?91:123
- c.save();c.translate(iconX,115)
+ c.save();c.translate(iconX,147)
  path(c,'M-8-7L7 7L0 13V-13L7-7L-8 7',null,down?'#faac88':accent,2.4)
  if(down)path(c,'M-14-10L12 13',null,'#faac88',3)
  c.restore()
  c.textAlign='left'
- label(c,down?'Disconnected':'Connected',123,22,ink,400,iconX+22)
+ label(c,down?'Disconnected':'Connected',155,22,ink,400,iconX+22)
  const gauge=new Path2D()
- gauge.roundRect(268,106,34,18,4)
+ gauge.roundRect(268,138,34,18,4)
  paint(c,gauge,null,ink,1.2)
  c.save();c.clip(gauge)
- c.fillRect(268,106,34*battery/100,18)
+ c.fillRect(268,138,34*battery/100,18)
  c.restore()
- label(c,battery+'%',123,22,ink,400,313)
+ label(c,battery+'%',155,22,ink,400,313)
 
  const bar=new Path2D()
  bar.roundRect(slider.x,slider.y,slider.width,slider.height,slider.height/2)
@@ -175,9 +174,6 @@ function drawSettings(c,accent){
   if(image.naturalWidth)c.drawImage(image,start,y+14,38,38)
   label(c,companions[i].name,y+41,24,'#f4f7f7',400,start+46)
  })
- c.translate(185,sleepButton.y+11)
- path(c,glyphs[sleeping],null,'#d4dadd',2)
- label(c,'Sleep',20,24,'#d4dadd',400,32)
 }
 function panelOffset(panel){
  return panel==='settings'?face.height:panel==='list'?-face.height:0
@@ -254,7 +250,7 @@ function sceneLink(session,screen){
  return session===voiceTask?scene:scene+'/'+session.id
 }
 function updateLink(session,screen){
- if(recording&&!session.preview)return
+ if(view==='blank'||recording&&!session.preview)return
  const companion=companions[who].name.toLowerCase()
  const hash=inDemo()?'#demo/'+companion:'#playground/'+companion+'/'+sceneLink(session,screen)
  if(hash!==location.hash)history.replaceState(null,'',hash)
@@ -292,8 +288,9 @@ function restoreLink(){
  }
 }
 function instructions(){
- if(view==='blank'||state===sleeping)return 'Tap the display to wake it.'
- if(view==='settings')return 'Use Left and Right for brightness, 1 or 2 for Pip or Tuck, and S to sleep. Swipe up to go back.'
+ if(view==='blank')return 'Press PWR or tap the display to wake it.'
+ if(state===sleeping)return 'Tap or press PWR to wake the display. Hold BOOT to wake it and talk.'
+ if(view==='settings')return 'Use Left and Right for brightness or 1 or 2 for Pip or Tuck. Swipe up to go back.'
  if(inDemo())return ''
  if(view==='list')return 'Tap a session or press 1, 2 or 3. Swipe down to go back.'
  if(state===offline)return 'Choose another expression to reconnect.'
@@ -318,12 +315,14 @@ function ui(){
  const isHolding=recording?.source!=null
  const finished=inDemo()&&demoTask.step==='done'&&!recording
  const menuOpen=panelOffset(view)!==0
- const locked=finished||session.agent!=='Codex'||state===offline||state===sleeping||menuOpen||view==='blank'
+ const locked=finished||session.agent!=='Codex'||state===offline||menuOpen||view==='blank'
  if(inDemo())showStory()
  $('#build').hidden=!finished
  talk.hidden=$('#sample').hidden=finished
  side.classList.toggle('prompt',inDemo()&&demoTask.step==='question'&&!locked)
  $('.device').classList.toggle('still',paused)
+ $('.device').classList.toggle('asleep',view==='blank')
+ power.setAttribute('aria-pressed',view==='blank')
  portraits.forEach((button,i)=>button.setAttribute('aria-pressed',i===who))
  talk.disabled=side.disabled=locked||!!recording&&!isHolding
  $('#talk span').textContent=isHolding?'Release to send':recording?'Sending sample':locked?'Voice unavailable':'Hold to talk'
@@ -375,7 +374,7 @@ function setBrightness(value){
  const next=Math.max(minBrightness,Math.min(maxBrightness,Math.round(value)))
  if(brightness===next)return
  brightness=next
- face.style.filter='brightness('+(1+(brightness-defaultBrightness)/maxBrightness)+')'
+ face.style.setProperty('--brightness',1+(brightness-defaultBrightness)/maxBrightness)
  describeDisplay()
  render()
 }
@@ -392,18 +391,40 @@ function tapTarget(x,y){
   return
  }
  if(inside(slider))return 'brightness'
- if(inside(sleepButton))return 'sleep'
  const companion=choices.findIndex(inside)
  if(companion>=0)return companion
 }
 function tap(target='home',clientX){
- if(view==='blank'){change(state);return}
+ if(view==='blank'){change(sessions[current].state);return}
  if(state===sleeping){expression(idle);return}
  if(!panelOffset(view)){reactToTap(clientX);return}
  if(target==='home'){navigate('home');return}
- if(target==='sleep'){change(state,'blank');return}
  if(view==='list')navigate('home',target)
  else choose(target)
+}
+power.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return
+ // Keep a Space release from activating PWR after a keyboard recording.
+ e.preventDefault()
+ powerPressedAt=recording?undefined:e.timeStamp
+ render()
+}
+power.onpointercancel=()=>{
+ powerPressedAt=undefined
+ render()
+}
+power.onpointerleave=e=>{if(e.buttons)power.onpointercancel()}
+power.onkeydown=e=>{
+ if(e.key==='Enter'&&e.repeat)e.preventDefault()
+}
+power.onclick=e=>{
+ const shortPress=powerPressedAt!==undefined&&e.timeStamp-powerPressedAt<powerHoldMs
+ powerPressedAt=undefined
+ if(recording||e.detail&&!shortPress){render();return}
+ clearGesture()
+ slide=null
+ if(view==='blank'||state===sleeping)tap()
+ else change(sleeping,'blank')
 }
 function destination(dy,startY){
  if(state===sleeping||view==='blank')return view
@@ -429,6 +450,7 @@ function point(e){
 face.onpointerdown=e=>{
  if(recording?.source!=null){cancel();return}
  if(recording||!e.isPrimary||e.button!==0||gestureStart)return
+ if(view==='blank'){tap();return}
  if(Math.round(menuOffset())!==panelOffset(view))return
  face.setPointerCapture(e.pointerId)
  const {x,y}=point(e)
@@ -488,6 +510,10 @@ face.onkeydown=e=>{
  if(recording||gestureStart)return
  const key=e.key
  if(key.startsWith('Arrow'))e.preventDefault()
+ if(view==='blank'){
+  if(key==='Enter'&&!e.repeat)tap()
+  return
+ }
  if(view==='settings'&&(key==='ArrowLeft'||key==='ArrowRight')){
   setBrightness(brightness+(key==='ArrowRight'?brightnessStep:-brightnessStep))
   return
@@ -496,7 +522,6 @@ face.onkeydown=e=>{
  if(key==='Enter'||key==='Escape'&&panelOffset(view)){tap();return}
  const index=Number(key)-1
  if(view==='list'&&sessions[index]||view==='settings'&&choices[index]){tap(index);return}
- if(view==='settings'&&key.toLowerCase()==='s'){tap('sleep');return}
  if(key==='ArrowUp'||key==='ArrowDown')swipeTo(key==='ArrowUp'?-1:1,0)
 }
 
@@ -529,8 +554,10 @@ function cancel(message='Canceled. Nothing sent.'){
 }
 async function listen(source){
  if(recording||talk.disabled)return
+ powerPressedAt=undefined
  clearGesture()
  const target=sessions[current]
+ if(state===sleeping)target.state=idle
  target.preview=null
  const job=recording={source,target,panel:view==='sent'?'home':view,transcript:target.transcript}
  job.limit=setTimeout(()=>cancel('Two-minute limit reached. Nothing sent.'),recordingLimitMs)
@@ -611,10 +638,10 @@ function playReply(panel){
 function finishTask(target){
  target.state=completed
  if(target===demoTask)demoTask.step='done'
- if(!recording&&sessions[current]===target)change(completed,view)
+ if(!recording&&view!=='blank'&&sessions[current]===target)change(completed,view)
  target.progress=setTimeout(()=>{
   target.state=idle
-  if(!recording&&sessions[current]===target)change(idle,view)
+  if(!recording&&view!=='blank'&&sessions[current]===target)change(idle,view)
  },celebrationMs)
 }
 for(const button of [talk,side]){

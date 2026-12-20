@@ -67,15 +67,15 @@ int main(void) {
                     pixels[(y - SPRITE_Y) * WIDTH + x - SPRITE_X] = x * y + top;
         }
         sent = 0;
-        assert(!panel_blit(pixels, top, &(SpriteDamage){0}) && !sent);
-        uint32_t partial = panel_blit(pixels, top, &damage);
+        assert(!panel_blit(canvas, &(SpriteDamage){0}) && !sent);
+        uint32_t partial = panel_blit(canvas, &damage);
         assert(partial == sent && partial > STRIP_PIXELS && partial < WIDTH * HEIGHT);
         assert(screen[top][SPRITE_X + 1] == pixels[1]);
         compare_redraw(display);
 
         for (int i = 0; i < WIDTH * HEIGHT; i++) pixels[i] = i + top;
         sent = 0;
-        uint32_t full = panel_blit(pixels, top, &(SpriteDamage){.count = -1});
+        uint32_t full = panel_blit(canvas, &(SpriteDamage){.count = -1});
         assert(full == sent && full == (WIDTH + 2) * (HEIGHT + 2 * (top & 1)));
         compare_redraw(display);
 
@@ -86,7 +86,7 @@ int main(void) {
         pixels[(damage.rects[1].y2 - SPRITE_Y) * WIDTH + damage.rects[1].x2 - SPRITE_X] ^= 0xffff;
         SpriteRect bounds = panel_move(canvas, top, damage.rects[0], damage.rects[1]);
         sent = 0;
-        panel_blit(pixels, top, &(SpriteDamage){.count = 1, .rects = {bounds}});
+        panel_blit(canvas, &(SpriteDamage){.count = 1, .rects = {bounds}});
         uint32_t sprite_pixels = sent;
         lv_refr_now(display);
         assert(sent == sprite_pixels + lv_area_get_size(&caption));
@@ -95,12 +95,29 @@ int main(void) {
         const SpriteRect all = {SPRITE_X, SPRITE_Y, SPRITE_X + WIDTH - 1, SPRITE_Y + HEIGHT - 1};
         int next_y = top == SPRITE_Y ? top - 3 : top + 5;
         SpriteDamage move = {.count = 1, .rects = {panel_move(canvas, next_y, all, all)}};
-        panel_blit(pixels, next_y, &move);
+        panel_blit(canvas, &move);
         sent = 0;
         lv_refr_now(display);
         assert(!sent);
         compare_redraw(display);
     }
+
+    lv_obj_t *question = lv_label_create(root);
+    lv_label_set_text(question, "?");
+    lv_obj_set_pos(question, 110, 104);
+    lv_refr_now(display);
+    // A direct write followed by a label redraw looks correct only after both transfers.
+    memcpy(direct, screen, sizeof screen);
+    int top = lv_obj_get_y(canvas);
+    pixels[(108 - top) * WIDTH + 100 - SPRITE_X] ^= 0xffff;
+    SpriteDamage wave = {.count = 1, .rects = {{90, 90, 149, 149}}};
+    panel_blit(canvas, &wave);
+    lv_area_t mark;
+    lv_obj_get_coords(question, &mark);
+    for (int y = mark.y1; y <= mark.y2; y++)
+        assert(!memcmp(&direct[y][mark.x1], &screen[y][mark.x1], lv_area_get_width(&mark) * sizeof(uint16_t)));
+    lv_refr_now(display);
+    compare_redraw(display);
     lv_deinit();
     return 0;
 }

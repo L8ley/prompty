@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include "menu_art.h"
 
-enum { HANDLE_COLOR = 0x95a5ad, STATUS_COLOR = 0xc8d5d9, SLEEP_COLOR = 0xd4dadd,
+enum { HANDLE_COLOR = 0x95a5ad, STATUS_COLOR = 0xc8d5d9,
        TRACK_COLOR = 0x161f23, SUN_COLOR = 0x0b1517, CHOICE_COLOR = 0x151b20,
        SELECTED_COLOR = 0x142324, DOT_COLOR = 0x657078, PROJECT_COLOR = 0x9faeb5 };
 static lv_obj_t *canvas;
@@ -209,7 +209,7 @@ static void gauge(int x, int y, int w, int h, int radius, int fill, int color, i
 }
 
 static void status(bool online, const char *battery, int accent) {
-    enum { Y = 115, BLUETOOTH_SPACE = 33, GAP = 17, ICON = 35, PERCENT_GAP = 9 };
+    enum { Y = 147, BLUETOOTH_SPACE = 33, GAP = 17, ICON = 35, PERCENT_GAP = 9 };
     const char *state = online ? "Connected" : "Offline";
     bool has_percentage = strchr(battery, '%') != NULL;
     int connection_width = BLUETOOTH_SPACE + width(state, body);
@@ -249,25 +249,6 @@ void menu_art_slider(bool tuck, int brightness) {
     lv_canvas_finish_layer(canvas, &layer);
 }
 
-static void sleep_button(void) {
-    enum { ICON_SPACE = 30 };
-    int x = SLEEP_X + (SLEEP_WIDTH - width("Sleep", body) - ICON_SPACE) / 2;
-    int y = SLEEP_Y + SLEEP_HEIGHT / 2;
-    box(x, y - 10, 20, 20, 10, SLEEP_COLOR);
-    box(x + 2, y - 8, 16, 16, 8, 0);
-    box(x + 6, y - 16, 20, 20, 10, 0);
-    lv_draw_arc_dsc_t crescent;
-    lv_draw_arc_dsc_init(&crescent);
-    crescent.color = lv_color_hex(SLEEP_COLOR);
-    crescent.width = 2;
-    crescent.center = (lv_point_t){x + 16, y - 6};
-    crescent.radius = 10;
-    crescent.start_angle = 70;
-    crescent.end_angle = 200;
-    lv_draw_arc(&layer, &crescent);
-    text(x + ICON_SPACE, y, "Sleep", body, SLEEP_COLOR, false);
-}
-
 void menu_art_settings(bool online, const char *battery, bool tuck, int brightness) {
     lv_canvas_fill_bg(canvas, lv_color_black(), LV_OPA_COVER);
     lv_canvas_init_layer(canvas, &layer);
@@ -275,7 +256,6 @@ void menu_art_settings(bool online, const char *battery, bool tuck, int brightne
     status(online, battery, tuck ? AMBER : MINT);
     choice(false, !tuck);
     choice(true, tuck);
-    sleep_button();
     lv_canvas_finish_layer(canvas, &layer);
     menu_art_slider(tuck, brightness);
 }

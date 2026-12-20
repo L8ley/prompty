@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "driver/gpio.h"
 #include "panel.h"
+#include "button_guides.h"
 #include "menu_art.h"
 #include "menu_view.h"
 #include "nvs.h"
@@ -77,11 +78,13 @@ enum { METER_BARS = 25, METER_PITCH = 8, METER_BAR_WIDTH = 4,
        METER_BASE = 2, METER_SWING = 15, METER_RIPPLE = 11,
        METER_HALF_HEIGHT = METER_BASE + METER_SWING + METER_RIPPLE };
 static lv_obj_t *home, *canvas, *meter, *title, *subtitle, *detail, *status, *punctuation, *light, *attention;
+static lv_obj_t *power_guide, *voice_guide;
 static uint8_t meter_amplitudes[METER_BARS];
 static int meter_accent;
 static uint16_t *pixels;
 static const uint32_t *sprites;
 static i2c_master_dev_handle_t axp;
+static int64_t power_pressed_at;
 static const char *battery = "";
 static char battery_text[8] = "?";
 static bool usb, dimmed, blank, dirty = true, transcript_dirty;
@@ -178,7 +181,8 @@ static void animate_meter(float seconds, int accent) {
 
 static int offset, slide_from, slide_duration_ms;
 static int64_t settle_started;
-static bool sleeping, save_brightness;
+static int64_t sleep_started;
+static bool save_brightness;
 enum { DEFAULT_BRIGHTNESS = 55 };
 static int brightness = DEFAULT_BRIGHTNESS;
 
@@ -225,8 +229,8 @@ static void touch(int64_t now) {
         started = now;
         origin = screen;
         gesture = (Gesture){.x = point.x, .y = point.y};
-        ignore = dimmed || sleeping || settle_started || model.voice != READY || model.selecting || *model.code;
-        sleeping = false;
+        ignore = dimmed || settle_started || model.voice != READY || model.selecting || *model.code;
+        sleep_started = 0;
         if (screen == PICKER) {
             row_id[0] = 0;
             int row = tap_target(screen, page, snapshot->count, point.x, point.y);
@@ -265,9 +269,6 @@ static void touch(int64_t now) {
         if (motion.pose == IDLE) blink_at = 0;
     } else if (next == CHOOSE_PIP || next == CHOOSE_TUCK) {
         choose_companion(next == CHOOSE_TUCK);
-    } else if (next == SLEEP_NOW) {
-        sleeping = true;
-        show_home();
     } else if (next == MORE || next == PREVIOUS) {
         settle(PICKER, page + (next == MORE ? ROWS : -ROWS), now);
     } else if (next >= 0) {
@@ -280,15 +281,60 @@ static void touch(int64_t now) {
     }
 }
 
+enum { AXP_IRQ_ENABLE1 = 0x41, AXP_IRQ_STATUS1 = 0x49, POWER_EDGES = POWER_DOWN | POWER_UP,
+       KEY_TIMEOUT_MS = 5 };
+
+static esp_err_t write_key_register(uint8_t reg, uint8_t value) {
+    const uint8_t command[] = {reg, value};
+    return i2c_master_transmit(axp, command, sizeof command, KEY_TIMEOUT_MS);
+}
+
+static uint8_t sample_power_key(int64_t now) {
+    enum { SAMPLE_MS = 25, ERROR_DELAY_MS = 1000 };
+    static int64_t next_sample;
+    static bool ready;
+    if (now < next_sample) return 0;
+    next_sample = now + SAMPLE_MS;
+
+    uint8_t reg = ready ? AXP_IRQ_STATUS1 : AXP_IRQ_ENABLE1;
+    uint8_t value = 0;
+    esp_err_t err = i2c_master_transmit_receive(axp, &reg, 1, &value, 1, KEY_TIMEOUT_MS);
+    // Preserve other IRQs and clear both stale edges on startup or after a bus fault.
+    if (err == ESP_OK && !ready) err = write_key_register(AXP_IRQ_ENABLE1, value | POWER_EDGES);
+    uint8_t edges = ready ? value & POWER_EDGES : POWER_EDGES;
+    if (err == ESP_OK && edges) err = write_key_register(AXP_IRQ_STATUS1, edges);
+    if (err != ESP_OK) {
+        ESP_LOGW("prompty", "Power key unavailable: %s", esp_err_to_name(err));
+        ready = false;
+        next_sample = now + ERROR_DELAY_MS;
+        power_pressed_at = 0;
+        dirty = true;
+        return 0;
+    }
+    if (ready) return edges;
+    ready = true;
+    return 0;
+}
+
 static void refresh_model(int64_t now) {
+    static uint8_t pending_edges;
+    if (!pending_edges) pending_edges = sample_power_key(now);
     if (!xSemaphoreTake(model_lock, 0)) return;
     if (settle_started) {
         int target = menu_offset(screen, page);
-        offset = settle_offset(slide_from, target, now - settle_started, slide_duration_ms);
+        offset = ease_out(slide_from, target, now - settle_started, slide_duration_ms);
         if (offset == target) settle_started = 0;
     }
     if (model.screen == SHOW_HOME) show_home();
     touch(now);
+    bool held = power_pressed_at != 0;
+    if (power_click(&power_pressed_at, pending_edges, model.voice == READY, now)) {
+        active = now;
+        sleep_started = dimmed ? 0 : now;
+        show_home();
+    }
+    pending_edges = 0;
+    dirty |= held != (power_pressed_at != 0);
     if (view.version != model.version || view.paired != model.paired) {
         bool preview_changed = strcmp(view.transcript, model.transcript);
 #if PROMPTY_DISPLAY_PROFILE
@@ -309,11 +355,12 @@ static void refresh_model(int64_t now) {
         bool picker_empty = (offset < 0 || screen == PICKER) && (!view.online || page >= view.snapshot.count);
         bool interrupted = screen != SETUP && (!view.paired || *view.code || view.voice != READY);
         if (setup_done || picker_empty || (interrupted && (screen != HOME || offset))) show_home();
-        if (*view.code) sleeping = false;
+        // A bonded reconnect also exchanges a code, but only enrollment needs the display.
+        if (*view.code && !view.paired) sleep_started = 0;
     }
-    model.screen = sleeping ? ASLEEP : offset || screen != HOME ? IN_MENU : ON_HOME;
+    model.screen = sleep_started ? ASLEEP : offset || screen != HOME ? IN_MENU : ON_HOME;
     xSemaphoreGive(model_lock);
-    if (view.voice != READY || *view.code) active = now;
+    if (view.voice != READY || *view.code || (power_pressed_at && !dimmed)) active = now;
 }
 
 static void load_brightness(void) {
@@ -340,11 +387,19 @@ static void store_brightness(void) {
     if (result != ESP_OK) ESP_LOGW("prompty", "Brightness save failed: %s", esp_err_to_name(result));
 }
 
+static int sleep_brightness(int64_t now) {
+    enum { FADE_MS = 250 };
+    int64_t fade = now - sleep_started - transition_ms[SLEEP];
+    if (fade <= 0) return brightness;
+    if (fade >= FADE_MS) return 0;
+    return brightness * (FADE_MS - fade) / FADE_MS;
+}
+
 static void power(int64_t now) {
-    enum { SAMPLE_MS = 30000, DIM_USB_MS = 120000, DIM_BATTERY_MS = 20000,
+    enum { DIM_BRIGHTNESS = 8, SAMPLE_MS = 30000, DIM_USB_MS = 120000, DIM_BATTERY_MS = 20000,
            DARK_USB_MS = 300000, DARK_BATTERY_MS = 35000 };
-    static int64_t sample;
-    static int applied = -1;
+    static int64_t sample, wake_started;
+    static int applied = -1, wake_from;
     if (save_brightness) {
         save_brightness = false;
         store_brightness();
@@ -356,11 +411,20 @@ static void power(int64_t now) {
         dirty |= strcmp(previous, battery) != 0 || offset > 0;
     }
     int64_t elapsed = now - active;
-    bool dim = sleeping || elapsed >= (usb ? DIM_USB_MS : DIM_BATTERY_MS);
+    bool dim = sleep_started || elapsed >= (usb ? DIM_USB_MS : DIM_BATTERY_MS);
+    if (dimmed && !dim) {
+        wake_started = now;
+        wake_from = applied;
+    }
     dirty |= dimmed != dim;
     dimmed = dim;
-    blank = sleeping || elapsed >= (usb ? DARK_USB_MS : DARK_BATTERY_MS);
-    int target = blank ? 0 : dimmed ? 8 : brightness;
+    bool dark = elapsed >= (usb ? DARK_USB_MS : DARK_BATTERY_MS);
+    int target = dark ? 0 : dimmed ? DIM_BRIGHTNESS : brightness;
+    if (sleep_started) target = sleep_brightness(now);
+    if (wake_started && now - wake_started < transition_ms[IDLE])
+        target = ease_out(wake_from, target, now - wake_started, transition_ms[IDLE]);
+    if (power_pressed_at && target < DIM_BRIGHTNESS) target = DIM_BRIGHTNESS;
+    blank = dimmed && target == 0;
     if (target == applied) return;
     ESP_ERROR_CHECK(bsp_display_brightness_set(target));
     applied = target;
@@ -425,6 +489,12 @@ static void captions(const Session *session, int accent, bool has_notice, bool h
 
 enum { SHORT_NOTICE_LIMIT = 19, STATUS_WIDTH = 180 };
 
+static void show_guide(lv_obj_t *image, const ButtonGuide *guide) {
+    lv_image_set_src(image, &guide->image);
+    lv_obj_set_pos(image, guide->x, guide->y);
+    lv_obj_remove_flag(image, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void layout(const Session *session, int accent, bool has_notice, bool has_transcript) {
     bool show_notice_detail = has_notice && view.voice == READY && strlen(view.notice) > SHORT_NOTICE_LIMIT;
     bool show_companion = dimmed || (screen != SETUP && !show_notice_detail);
@@ -436,6 +506,13 @@ static void layout(const Session *session, int accent, bool has_notice, bool has
     for (uint32_t i = 0; i < lv_obj_get_child_count(home); i++) {
         lv_obj_t *child = lv_obj_get_child(home, i);
         if (child != canvas && child != meter) lv_obj_add_flag(child, LV_OBJ_FLAG_HIDDEN);
+    }
+    bool show_power = power_pressed_at || sleep_started;
+    if (screen == HOME && !offset && !*view.code && view.paired && (!dimmed || show_power)) {
+        enum ButtonGuideMode mode = show_power ? GUIDE_POWER :
+                                    motion.pose == LISTENING ? GUIDE_RECORDING : GUIDE_REST;
+        show_guide(power_guide, &button_guides[mode][0]);
+        show_guide(voice_guide, &button_guides[mode][1]);
     }
     if (dimmed) return;
     if (motion.pose == LISTENING) {
@@ -491,28 +568,13 @@ static void show_frame(int frame, int y) {
         lv_obj_invalidate(canvas);
         return;
     }
-    uint32_t sent = panel_blit(pixels, y, &damage);
+    uint32_t sent = panel_blit(canvas, &damage);
 #if PROMPTY_DISPLAY_PROFILE
-    profile.direct++;
+    if (sent) profile.direct++;
     profile.direct_pixels += sent;
 #else
     (void)sent;
 #endif
-    // Repaint foreground controls only if the aligned transfer touched them.
-    lv_obj_t *overlays[] = {punctuation, meter, title, status};
-    for (size_t i = 0; i < sizeof overlays / sizeof *overlays; i++) {
-        lv_obj_t *obj = overlays[i];
-        if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) continue;
-        lv_area_t area;
-        lv_obj_get_coords(obj, &area);
-        for (int j = 0; j < damage.count; j++) {
-            SpriteRect r = damage.rects[j];
-            if (r.x2 < area.x1 || r.x1 > area.x2 ||
-                ((r.y2 + y - SPRITE_Y) | 1) < area.y1 || ((r.y1 + y - SPRITE_Y) & ~1) > area.y2) continue;
-            lv_obj_invalidate(obj);
-            break;
-        }
-    }
 }
 
 static int64_t pose_elapsed_ms(void) {
@@ -549,7 +611,9 @@ static void invalidate_home_content(void) {
 }
 
 static void move_home(int y) {
-    if (lv_obj_get_y(home) == y) return;
+    int previous = lv_obj_get_y(home);
+    if (previous == y) return;
+    if (!previous || !y) dirty = true;
     // Moving the transparent parent would repaint every pixel, including the empty margins.
     lv_display_t *display = lv_obj_get_display(home);
     invalidate_home_content();
@@ -685,6 +749,8 @@ void start_screen(void) {
     lv_obj_set_pos(meter, METER_X, METER_Y - METER_HALF_HEIGHT);
     lv_obj_set_size(meter, METER_PITCH * (METER_BARS - 1) + METER_BAR_WIDTH, 2 * METER_HALF_HEIGHT);
     lv_obj_add_event_cb(meter, draw_meter, LV_EVENT_DRAW_MAIN, NULL);
+    power_guide = lv_image_create(home);
+    voice_guide = lv_image_create(home);
     menu_view_init(root);
     load_brightness();
     active = now_ms();

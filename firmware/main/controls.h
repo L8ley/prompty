@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 typedef struct {
@@ -10,15 +11,14 @@ typedef struct {
 
 enum Action { NONE, BEGIN, FRAME, CANCEL, END };
 enum Screen { HOME = -1, SETUP = -2, PICKER = -3, SETTINGS = -4, MORE = -5, PREVIOUS = -6,
-              TAP = -7, CHOOSE_PIP = -8, CHOOSE_TUCK = -9, SLEEP_NOW = -10 };
+              TAP = -7, CHOOSE_PIP = -8, CHOOSE_TUCK = -9 };
 enum { MENU_SIZE = 466, TOUCH_SLOP = 20,
        ROWS = 3, ROW_X = 54, ROW_WIDTH = 358, ROW_HEIGHT = 89, ROW_TOP = 125,
        HANDLE_X = 144, HANDLE_WIDTH = 178, HANDLE_HEIGHT = 51,
        SETTINGS_HANDLE_Y = 23, PICKER_HANDLE_Y = 387,
-       SLIDER_X = 70, SLIDER_Y = 148, SLIDER_WIDTH = 326, SLIDER_HEIGHT = 65,
+       SLIDER_X = 70, SLIDER_Y = 180, SLIDER_WIDTH = 326, SLIDER_HEIGHT = 65,
        SLIDER_LEAD = SLIDER_WIDTH * 18 / 100, MIN_BRIGHTNESS = 10, MAX_BRIGHTNESS = 100,
-       PIP_X = SLIDER_X, TUCK_X = 238, CHOICE_Y = 231, CHOICE_WIDTH = 158, CHOICE_HEIGHT = 66,
-       SLEEP_X = 116, SLEEP_Y = 315, SLEEP_WIDTH = 234, SLEEP_HEIGHT = 47 };
+       PIP_X = SLIDER_X, TUCK_X = 238, CHOICE_Y = 263, CHOICE_WIDTH = 158, CHOICE_HEIGHT = 66 };
 
 typedef struct {
     int x, y, dx, dy;
@@ -27,7 +27,7 @@ typedef struct {
 
 static inline enum Action button_event(Button *button, bool pressed, bool enabled, bool cancel) {
     bool start = pressed && button->armed && enabled && !cancel;
-    button->armed = !pressed;
+    button->armed = enabled && !pressed;
     if (button->recording && (!enabled || cancel || !pressed)) {
         button->recording = false;
         return enabled && !cancel ? END : CANCEL;
@@ -36,6 +36,22 @@ static inline enum Action button_event(Button *button, bool pressed, bool enable
     if (!start) return NONE;
     button->recording = true;
     return BEGIN;
+}
+
+// AXP2101 PWRON is active low. Both edges may arrive in the same sample.
+enum { POWER_DOWN = 1 << 1, POWER_UP = 1 << 0 };
+
+static inline bool power_click(int64_t *pressed_at, uint8_t edges, bool enabled, int64_t now) {
+    enum { POWER_HOLD_MS = 800 };
+    if (!enabled) {
+        *pressed_at = 0;
+        return false;
+    }
+    if (edges & POWER_DOWN) *pressed_at = now;
+    if (!(edges & POWER_UP)) return false;
+    bool click = *pressed_at && now - *pressed_at < POWER_HOLD_MS;
+    *pressed_at = 0;
+    return click;
 }
 
 static inline void update_gesture(Gesture *g, int x, int y) {
@@ -76,7 +92,6 @@ static inline int tap_target(int screen, int page, int count, int x, int y) {
     if (screen == SETTINGS) {
         if (inside(x, y, PIP_X, CHOICE_Y, CHOICE_WIDTH, CHOICE_HEIGHT)) return CHOOSE_PIP;
         if (inside(x, y, TUCK_X, CHOICE_Y, CHOICE_WIDTH, CHOICE_HEIGHT)) return CHOOSE_TUCK;
-        if (inside(x, y, SLEEP_X, SLEEP_Y, SLEEP_WIDTH, SLEEP_HEIGHT)) return SLEEP_NOW;
         return SETTINGS;
     }
     if (!inside(x, y, ROW_X, ROW_TOP, ROW_WIDTH, ROW_HEIGHT * ROWS)) return PICKER;
@@ -124,7 +139,7 @@ static inline int settle_duration_ms(int origin, int target) {
     return origin == 0 ? OPEN_MS : CLOSE_MS;
 }
 
-static inline int settle_offset(int from, int to, int elapsed_ms, int duration_ms) {
+static inline int ease_out(int from, int to, int elapsed_ms, int duration_ms) {
     if (elapsed_ms >= duration_ms) return to;
     float remaining = 1.f - (float)elapsed_ms / duration_ms;
     return from + (int)((to - from) * (1.f - remaining * remaining));

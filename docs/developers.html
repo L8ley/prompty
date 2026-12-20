@@ -69,7 +69,7 @@ open mac/build/Prompty.app</code></pre>
           <dt>Conversation discovery</dt>
           <dd><a href="https://github.com/L8ley/prompty/tree/main/host/agents">host/agents</a> reads loaded sessions and checks their real paths against shared folders. The <a href="https://github.com/L8ley/prompty/blob/main/host/controller.mjs">controller</a> checks the screen lock and publishes the selected conversation and available actions to connected clients.</dd>
           <dt>Display and Mac app</dt>
-          <dd><a href="https://github.com/L8ley/prompty/tree/main/firmware/main">Firmware</a> draws the face and handles touch and BOOT. The board sends numbered 20 ms audio frames over Bluetooth LE. The <a href="https://github.com/L8ley/prompty/tree/main/mac/Bluetooth">Swift bridge</a> verifies the board, decodes IMA ADPCM to PCM and relays messages to the local host.</dd>
+          <dd><a href="https://github.com/L8ley/prompty/tree/main/firmware/main">Firmware</a> draws the face and handles touch, BOOT and PWR. The board sends numbered 20 ms audio frames over Bluetooth LE. The <a href="https://github.com/L8ley/prompty/tree/main/mac/Bluetooth">Swift bridge</a> verifies the board, decodes IMA ADPCM to PCM and relays messages to the local host.</dd>
           <dt>Speech and delivery</dt>
           <dd>The <a href="https://github.com/L8ley/prompty/tree/main/host/speech">speech worker</a> streams provisional captions. On release it transcribes the entire recording. The host rechecks the target before handing the final text to the agent.</dd>
           <dt>Browser and simulator</dt>

@@ -21,6 +21,7 @@ function browser(panel) {
   $('#face').getContext = () => ({ measureText: text => ({ width: text.length }) })
   const screen = element()
   screen.dataset.panel = panel
+  const location = { hash: panel ? '#playground/pip/' + panel : '' }
   const sent = []
   let socket
   class WebSocket {
@@ -35,7 +36,7 @@ function browser(panel) {
       querySelector: $, createElement: element, addEventListener() {},
       querySelectorAll: selector => selector === '[data-panel]' ? [screen] : [],
     },
-    location: { hash: panel ? '#playground/pip/' + panel : '' },
+    location, history: { replaceState(data, title, hash) { location.hash = hash } },
     sessionStorage: { getItem: () => '0'.repeat(64) },
     matchMedia: () => ({ matches: true }), cancelAnimationFrame() {},
     setTimeout, clearTimeout, setInterval, clearInterval,
@@ -58,6 +59,62 @@ for (const panel of ['approval', 'question']) {
     assert.equal(screen['aria-pressed'], 'true')
   })
 }
+
+test('simulator disables BOOT until deliberate display sleep ends', () => {
+  const { $ } = browser('idle')
+  const power = $('#power')
+  const side = $('#side')
+  const face = $('#face')
+  power.onclick({ detail: 0 })
+  assert.equal(power['aria-pressed'], 'true')
+  assert.equal(side.disabled, true)
+  face.onkeydown({ key: 'Enter' })
+  assert.equal(power['aria-pressed'], 'false')
+  assert.equal(side.disabled, false)
+  power.onclick({ detail: 0 })
+  power.onclick({ detail: 0 })
+  assert.equal(side.disabled, false)
+})
+
+test('simulator wakes from automatic dimming on BOOT and ignores PWR during capture', () => {
+  const { $ } = browser('sleeping')
+  const face = $('#face')
+  const side = $('#side')
+  const power = $('#power')
+  side.setPointerCapture = () => {}
+  assert.equal(side.disabled, false)
+  side.onpointerdown({ button: 0, isPrimary: true, pointerId: 1 })
+  try {
+    assert.match(face['aria-label'], /Listening/)
+    power.onclick({ detail: 0 })
+    assert.equal(power['aria-pressed'], 'false')
+    assert.match(face['aria-label'], /Listening/)
+  } finally {
+    side.onpointercancel({ pointerId: 1 })
+  }
+  assert.doesNotMatch(face['aria-label'], /Sleeping/)
+})
+
+test('simulator ignores long PWR holds and presses that overlap capture', () => {
+  const { $ } = browser('idle')
+  const power = $('#power')
+  const side = $('#side')
+  side.setPointerCapture = () => {}
+  const pressPower = timeStamp => power.onpointerdown({ isPrimary: true, button: 0, timeStamp, preventDefault() {} })
+  pressPower(0)
+  power.onclick({ detail: 1, timeStamp: 800 })
+  assert.equal(power['aria-pressed'], 'false')
+
+  pressPower(1000)
+  side.onpointerdown({ isPrimary: true, button: 0, pointerId: 1 })
+  side.onpointercancel({ pointerId: 1 })
+  power.onclick({ detail: 1, timeStamp: 1150 })
+  assert.equal(power['aria-pressed'], 'false')
+
+  pressPower(1200)
+  power.onclick({ detail: 1, timeStamp: 1300 })
+  assert.equal(power['aria-pressed'], 'true')
+})
 
 for (const [state, expected] of [
   ['sent', 'Accepted by the agent.'],
