@@ -14,15 +14,17 @@ test('only an unlocked local session owned by the host user can publish', () => 
   assert(!consoleActive([], 501))
 })
 
-test('preferences persist atomically, default to Pip and steer and reject invalid input', (t) => {
+test('companion preferences stay readable by v0.2.1 after a switch', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'prompty-prefs-'))
   t.after(() => rmSync(dir, { recursive: true }))
+  assert.deepEqual(settings(dir).preferences, { companion: 'Pip' })
+  const file = join(dir, 'settings.json')
+  writeFileSync(file, JSON.stringify({ companion: 'Tuck', delivery: 'queue' }))
   const { preferences, save } = settings(dir)
-  assert.deepEqual(preferences, { companion: 'Pip', delivery: 'steer' })
-  const updated = { companion: 'Tuck', delivery: 'steer' }
-  save(updated)
-  assert.deepEqual(settings(dir).preferences, updated)
-  writeFileSync(join(dir, 'settings.json'), '{"delivery":"bad"}')
+  assert.deepEqual(preferences, { companion: 'Tuck' })
+  save({ companion: 'Pip' })
+  assert.deepEqual(JSON.parse(readFileSync(file)), { companion: 'Pip', delivery: 'steer' })
+  writeFileSync(file, '{"companion":"unknown"}')
   assert.throws(() => settings(dir))
 })
 

@@ -45,16 +45,13 @@ cp LICENSE THIRD_PARTY_NOTICES.md mac/Distribution/Notices/speech.txt "$resource
 cp mac/Artwork/*.svg "$resources/"
 version=$(plutil -extract version raw package.json)
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+rm -rf "$bundle"
 mkdir -p "$bundle"/{host/{agents,speech},mac/Artwork,web,node_modules/ws/lib}
-cp package.json simulator.html studies.png direction.md "$bundle/"
+cp package.json simulator.html "$bundle/"
 cp mac/Artwork/{Pip,Tuck}.svg "$bundle/mac/Artwork/"
-cp host/speech/model.json "$bundle/host/speech/"
-for dir in host host/agents host/speech; do
-  for file in "$dir"/*.mjs; do
-    case "$file" in *.test.mjs|*.live.mjs|*/benchmark.mjs|*/sample.mjs) continue ;; esac
-    cp "$file" "$bundle/$dir/"
-  done
-done
+cp host/{controller,local,main,server}.mjs "$bundle/host/"
+cp host/agents/{codex,index,sessions,socket}.mjs "$bundle/host/agents/"
+cp host/speech/{index.mjs,model.json} "$bundle/host/speech/"
 cp web/*.{html,css,js} web/prompty.png "$bundle/web/"
 cp node_modules/ws/{LICENSE,package.json,*.js,*.mjs} "$bundle/node_modules/ws/"
 cp node_modules/ws/lib/*.js "$bundle/node_modules/ws/lib/"

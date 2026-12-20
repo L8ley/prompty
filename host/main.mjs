@@ -43,7 +43,6 @@ async function main() {
     closing = false
   const agents = createAgents({
     roots,
-    allowIdle: true,
     onError,
     onChange: () => {
       if (!closing) void controller.refresh()

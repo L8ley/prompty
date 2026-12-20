@@ -52,7 +52,7 @@ export function createController({ agents, speech, isUnlocked, preferences, save
     if (voice && session?.dictation) return 'dictate'
     if (!session || ['approval', 'disconnected'].includes(session.state)) return null
     if (session.actions.includes('send')) return 'send'
-    return session.actions.includes(preferences.delivery) ? preferences.delivery : null
+    return session.actions.includes('steer') ? 'steer' : null
   }
 
   function snapshot() {
@@ -137,7 +137,7 @@ export function createController({ agents, speech, isUnlocked, preferences, save
     unlocked = false
     sessions = []
     selected = null
-    await agents.select(null)
+    agents.select(null)
     if (recording && !recording.sending) stop(recording, 'error', changed)
     publish(true)
     return false
@@ -147,8 +147,10 @@ export function createController({ agents, speech, isUnlocked, preferences, save
     try {
       const epoch = lockEpoch
       if (!(await verifyAccess())) return
+      // A change before discovery is included in this scan. A later one invalidates the rows.
+      refreshAgain = false
       const rows = await agents.list()
-      if (!(await verifyAccess()) || epoch !== lockEpoch) return
+      if (!(await verifyAccess()) || epoch !== lockEpoch || refreshAgain) return
       unlocked = true
       failure = ''
       const available = rows.map((s) => ({
@@ -158,14 +160,15 @@ export function createController({ agents, speech, isUnlocked, preferences, save
       if (preferred === undefined && available.length)
         preferred = available.length === 1 ? available[0].handle : null
       const active = available.find((s) => s.handle === preferred)
+      // Automatic and restored selections need inspection before clients can use them.
+      const selectionChanged = agents.select(active?.id ?? null)
+      if (selectionChanged && active) {
+        refreshAgain = true
+        return
+      }
+      selected = active?.handle ?? null
       sessions = available.slice(0, maxSessions)
       if (active && !sessions.includes(active)) sessions[maxSessions - 1] = active
-      const next = active?.handle ?? null
-      if (selected !== next) {
-        selected = next
-        await agents.select(sessions.find((s) => s.handle === selected)?.id ?? null)
-        refreshAgain = true
-      }
     } catch {
       failure = 'Cannot read sessions. Reconnecting.'
       sessions = []
@@ -282,7 +285,6 @@ export function createController({ agents, speech, isUnlocked, preferences, save
         },
       })
       stop(job, result.status)
-      await refresh()
     } catch (error) {
       stop(job, 'error', error.message)
     }
@@ -323,27 +325,15 @@ export function createController({ agents, speech, isUnlocked, preferences, save
             const session = sessions.find((s) => s.handle === message.id)
             if (!session || recording) throw new Error('Selection unavailable.')
             preferred = session.handle
-            selected = session.handle
-            publish()
-            void agents.select(session.id).then(refresh, () => {
-              selected = null
-              void refresh()
-            })
+            selected = null
+            agents.select(session.id)
+            void refresh()
             return
           }
-          case 'companion':
-          case 'delivery': {
+          case 'companion': {
             if (recording) throw new Error('Finish your message first.')
-            if (message.type === 'delivery' && message.mode === 'queue')
-              throw new Error('Queue is available in the simulator only.')
-            const update =
-              message.type === 'companion' && ['Pip', 'Tuck'].includes(message.name)
-                ? { companion: message.name }
-                : message.type === 'delivery' && message.mode === 'steer'
-                  ? { delivery: message.mode }
-                  : null
-            if (!update) throw new Error('Unknown preference.')
-            const next = { ...preferences, ...update }
+            if (!['Pip', 'Tuck'].includes(message.name)) throw new Error('Unknown companion.')
+            const next = { companion: message.name }
             save(next)
             preferences = next
             publish()

@@ -318,7 +318,7 @@ function ui(){
  const isHolding=recording?.source!=null
  const finished=inDemo()&&demoTask.step==='done'&&!recording
  const menuOpen=panelOffset(view)!==0
- const locked=finished||session.agent!=='Codex'||session.approval||state===offline||state===sleeping||menuOpen||view==='blank'
+ const locked=finished||session.agent!=='Codex'||state===offline||state===sleeping||menuOpen||view==='blank'
  if(inDemo())showStory()
  $('#build').hidden=!finished
  talk.hidden=$('#sample').hidden=finished
@@ -593,7 +593,7 @@ function playReply(panel){
  if(target.state===waiting){
   target.transcript=''
   change(waiting)
-  show('Message sent. The question is still open in Codex.')
+  show(target.approval?'Message sent. The approval is still open on your Mac.':'Message sent. The question is still open in Codex.')
   return
  }
  target.state=working
@@ -659,10 +659,9 @@ function previewScreen(panel){
   expression(waiting,'home',panel==='approval')
   return
  }
- if(sessions[current].agent!=='Codex'||sessions[current].approval)current=playground.indexOf(voiceTask)
+ if(sessions[current].agent!=='Codex')current=playground.indexOf(voiceTask)
  const target=sessions[current]
  clearTimeout(target.progress)
- target.approval=false
  target.preview=panel
  target.transcript=samplePrompt
  recording={target}

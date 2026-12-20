@@ -88,12 +88,11 @@ open mac/build/Prompty.app</code></pre>
       </section>
       <section id="development">
         <h2>Tests and checks</h2>
-        <p>Run these at the repository root after speech setup. The Mac tests need macOS. The Codex test needs a <a href="./using.html#agents">supported Codex CLI</a> on your path.</p>
-        <pre><code>npm run check
-npm run test:mac
-npm run test:codex
-node host/speech/benchmark.mjs</code></pre>
-        <p>The Codex test uses a temporary home, a real app server and a scripted local model. The speech benchmark uses a public sample and measures local transcription only. See the <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md#build-and-check">firmware checks</a> for native tests.</p>
+        <p>After speech setup, run <code>npm run check</code> at the repository root for the host tests and browser syntax checks.</p>
+        <p>For the full suite, activate <a href="https://github.com/L8ley/prompty/blob/main/firmware/README.md#build-and-check">ESP-IDF 5.5.5</a> and put a <a href="./using.html#agents">supported Codex CLI</a> on your path.</p>
+        <pre><code>npm run verify</code></pre>
+        <p>This runs the host checks, <code>test:codex</code>, <code>test:firmware</code> and, on macOS, <code>test:mac</code>. The Codex test uses a temporary home, a real app server and a scripted local model. The firmware tests build the image without flashing a board.</p>
+        <p>Run <code>node host/speech/benchmark.mjs</code> separately to measure local transcription with a public sample.</p>
         <h3>Check on a paired board</h3>
         <p>In a disposable project, start dictating while Codex works. Release after the reply finishes. Check for one message in the same terminal. Cancel another recording, then test with the Mac locked. Neither should send a message.</p>
         <p>For site changes, run <code>bash docs/build.sh _site</code> with a new output directory. Open <code>_site/index.html</code> and check the guide and simulator at phone and desktop widths.</p>

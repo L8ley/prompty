@@ -18,19 +18,18 @@ static bool decode(const char *text, Snapshot *snapshot) {
 
 static void delayed_listening(void) {
     AudioQueue queue = {.max_frames = QUEUE_FRAMES};
-    AudioFrame frame;
     int16_t pcm[SAMPLES] = {0};
     for (unsigned i = 0; i < CONTROL_TIMEOUT_MS / FRAME_MS; i++) {
         pcm[0] = i;
         assert(queue_audio(&queue, pcm));
-        assert(!next_audio(&queue, &frame));
+        assert(!next_audio(&queue));
     }
     queue.listening = true;
     for (unsigned i = 0; i < CONTROL_TIMEOUT_MS / FRAME_MS; i++) {
-        assert(next_audio(&queue, &frame));
-        assert(frame.index == i && frame.pcm[0] == (int)i);
+        AudioFrame *frame = next_audio(&queue);
+        assert(frame && frame->index == i && frame->pcm[0] == (int)i);
     }
-    assert(!next_audio(&queue, &frame));
+    assert(!next_audio(&queue));
 }
 
 int main(void) {
@@ -59,24 +58,23 @@ int main(void) {
 
     AudioQueue queue = {.max_frames = snapshot.max_frames};
     int16_t pcm[SAMPLES] = {-2};
-    AudioFrame frame;
     assert(queue_audio(&queue, pcm));
-    assert(!next_audio(&queue, &frame));
+    assert(!next_audio(&queue));
     queue.listening = true;
     for (unsigned i = 1; i < QUEUE_FRAMES; i++) assert(queue_audio(&queue, pcm));
     assert(!queue_audio(&queue, pcm));
     for (unsigned i = 0; i < QUEUE_FRAMES + 1; i++) {
-        assert(next_audio(&queue, &frame));
-        assert(frame.index == i && frame.pcm[0] == -2);
+        AudioFrame *frame = next_audio(&queue);
+        assert(frame && frame->index == i && frame->pcm[0] == -2);
         if (!i) assert(queue_audio(&queue, pcm));
     }
-    assert(!next_audio(&queue, &frame));
+    assert(!next_audio(&queue));
     for (unsigned i = QUEUE_FRAMES + 1; i < queue.max_frames; i++) {
         assert(queue_audio(&queue, pcm));
-        assert(next_audio(&queue, &frame));
-        assert(frame.index == i);
+        AudioFrame *frame = next_audio(&queue);
+        assert(frame && frame->index == i);
     }
     assert(!queue_audio(&queue, pcm));
-    assert(!next_audio(&queue, &frame));
+    assert(!next_audio(&queue));
     return 0;
 }

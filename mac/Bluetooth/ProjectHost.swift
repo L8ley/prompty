@@ -4,23 +4,37 @@ import Foundation
 struct ProjectFolder: Identifiable, Equatable {
     let path: String
     var isShared = true
+    private(set) var isAvailable = true
     var id: String { path }
     var name: String { URL(filePath: path).lastPathComponent }
+
+    var checked: ProjectFolder {
+        guard isShared else { return self }
+        let url = URL(filePath: path)
+        var directory: ObjCBool = false
+        // The picker saves resolved paths. A replacement symlink isn't the folder the user chose.
+        let available = path.hasPrefix("/") && !path.utf8.contains(0) &&
+            FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue &&
+            url.resolvingSymlinksInPath().standardizedFileURL.path == url.standardizedFileURL.path
+        return ProjectFolder(path: path, isShared: isShared, isAvailable: available)
+    }
 }
 
 extension Array where Element == ProjectFolder {
     var sharedPaths: [String] { filter(\.isShared).map(\.path) }
+    var availablePaths: [String] { filter(\.isAvailable).sharedPaths }
 
     func matchesSharedPaths(_ paths: [String]) -> Bool {
         // Node's realpath keeps /private on paths such as /tmp. Foundation removes it.
-        paths.elementsEqual(sharedPaths) { actual, saved in
+        paths.elementsEqual(availablePaths) { actual, saved in
             URL(filePath: actual).standardizedFileURL.path == URL(filePath: saved).standardizedFileURL.path
         }
     }
 
     func coveringFolder(for folder: ProjectFolder) -> ProjectFolder? {
         first { parent in
-            parent.isShared && parent.path != folder.path && folder.path.hasPrefix(parent.path == "/" ? "/" : parent.path + "/")
+            parent.isShared && parent.isAvailable && parent.path != folder.path &&
+                folder.path.hasPrefix(parent.path == "/" ? "/" : parent.path + "/")
         }
     }
 
@@ -28,7 +42,7 @@ extension Array where Element == ProjectFolder {
         for url in urls {
             let path = url.resolvingSymlinksInPath().standardizedFileURL.path
             if let index = firstIndex(where: { $0.path == path }) {
-                self[index].isShared = true
+                self[index] = ProjectFolder(path: path)
             } else {
                 append(ProjectFolder(path: path))
             }
@@ -45,7 +59,12 @@ final class ProjectHost: ObservableObject {
     @Published private(set) var speechSetup: SpeechSetup = .ready
     @Published private(set) var downloadSize = ""
     @Published private(set) var folders: [ProjectFolder] = []
-    var roots: [String] { folders.sharedPaths }
+    var roots: [String] { folders.availablePaths }
+    var unavailableNotice: String? {
+        let count = folders.sharedPaths.count - roots.count
+        guard count > 0 else { return nil }
+        return count == 1 ? "1 folder unavailable" : "\(count) folders unavailable"
+    }
     @Published private(set) var hostNotice: String?
     @Published private(set) var managesHost = true
 
@@ -71,9 +90,9 @@ final class ProjectHost: ObservableObject {
         let saved = UserDefaults.standard
         let active = saved.stringArray(forKey: Self.projects) ?? []
         let inactive = saved.stringArray(forKey: Self.inactive) ?? []
-        folders = active.map { ProjectFolder(path: $0) } +
+        folders = active.map { ProjectFolder(path: $0).checked } +
             inactive.filter { !active.contains($0) }.map { ProjectFolder(path: $0, isShared: false) }
-        if bundled { prepareSpeech() } else { launch() }
+        retry()
     }
 
     func prepareSpeech(download: Bool = false) {
@@ -109,7 +128,8 @@ final class ProjectHost: ObservableObject {
 
     func accepts(_ endpoint: HostEndpoint) -> Bool {
         guard managesHost else { return true }
-        return child?.isRunning == true && child?.processIdentifier == endpoint.pid && folders.matchesSharedPaths(endpoint.roots)
+        return !isRestarting && child?.isRunning == true && child?.processIdentifier == endpoint.pid &&
+            folders.matchesSharedPaths(endpoint.roots)
     }
 
     func retry() {
@@ -118,11 +138,13 @@ final class ProjectHost: ObservableObject {
     }
 
     func apply(_ updated: [ProjectFolder]) {
-        guard managesHost, folders != updated else { return }
+        guard managesHost else { return }
+        let checked = updated.map(\.checked)
+        guard folders != checked else { return }
         let previous = roots
-        folders = updated
+        folders = checked
         let saved = UserDefaults.standard
-        saved.set(roots, forKey: Self.projects)
+        saved.set(folders.sharedPaths, forKey: Self.projects)
         saved.set(folders.filter { !$0.isShared }.map(\.path), forKey: Self.inactive)
         guard roots != previous else { return }
         if let child {
@@ -135,6 +157,7 @@ final class ProjectHost: ObservableObject {
 
     private func launch() {
         hostNotice = nil
+        folders = folders.map(\.checked)
         guard speechSetup == .ready, !roots.isEmpty else { return }
         guard let root = Bundle.main.resourceURL?.appending(path: "PromptyHost") else {
             hostNotice = "The app is missing its host files."

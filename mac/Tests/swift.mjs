@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { listen } from '../../host/server.mjs'
 
@@ -32,7 +32,7 @@ export async function startHostTest(t, name, inputs, controller) {
   function run(timeout, ...args) {
     return promisify(execFile)(executable, [file, endpoint.port, ...args], {
       timeout,
-      env: { HOME: dir, CFFIXED_USER_HOME: dir },
+      env: { HOME: dir, CFFIXED_USER_HOME: dir, PATH: dirname(process.execPath) },
     })
   }
   return { dir, endpoint, writeEndpoint, run }

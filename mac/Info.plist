@@ -7,8 +7,8 @@
     <key>CFBundleName</key><string>Prompty</string>
     <key>CFBundleIconFile</key><string>Prompty.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.2.1</string>
-    <key>CFBundleVersion</key><string>7</string>
+    <key>CFBundleShortVersionString</key><string>0.2.2</string>
+    <key>CFBundleVersion</key><string>8</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Prompty connects to your desk companion to display the selected conversation and receive voice prompts.</string>

@@ -33,6 +33,7 @@ struct Preferences: View {
                 let roots = projects.managesHost ? projects.roots : host.connectedRoots ?? projects.roots
                 HStack {
                     Text("\(roots.count) shared").foregroundStyle(.secondary)
+                    if let notice = projects.unavailableNotice { Text(notice) }
                     Spacer()
                     Button("Projects…") { showingProjects = true }
                 }
@@ -63,7 +64,7 @@ struct Preferences: View {
                         }
                     }
                 } else if projects.managesHost && projects.roots.isEmpty {
-                    Text("Add a project to start the host.").foregroundStyle(.secondary)
+                    Text("Choose an available folder to start the host.").foregroundStyle(.secondary)
                 } else {
                     HStack {
                         Text(projects.hostNotice ?? "Host offline")
@@ -129,6 +130,9 @@ struct ProjectEditor: View {
                         ForEach($draft) { $folder in
                             HStack {
                                 folderLabel(folder)
+                                if folder.isShared && !folder.isAvailable {
+                                    Text("Unavailable").font(.caption).fixedSize()
+                                }
                                 Toggle("Share \(folder.name)", isOn: $folder.isShared)
                                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                                     .tint(Color(rgb: 0x008375))
@@ -141,7 +145,7 @@ struct ProjectEditor: View {
                                     .help("Remove this folder from Prompty")
                                 }
                             }
-                            if let parent = draft.coveringFolder(for: folder) {
+                            if folder.isAvailable, let parent = draft.coveringFolder(for: folder) {
                                 Text("Shared through \(parent.name) even with this switch off.")
                                     .font(.caption).foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
@@ -160,7 +164,7 @@ struct ProjectEditor: View {
             }
             if !projects.managesHost {
                 Text("The host running in Terminal controls these folders.").foregroundStyle(.secondary)
-            } else if draft.sharedPaths != projects.roots && !projects.roots.isEmpty {
+            } else if draft.availablePaths != projects.roots && !projects.roots.isEmpty {
                 Text("Changing shared folders restarts the host and stops any recording in progress.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -173,11 +177,7 @@ struct ProjectEditor: View {
                     Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 }
                 Button("Done") {
-                    if projects.managesHost {
-                        let changed = draft.sharedPaths != projects.roots
-                        projects.apply(draft)
-                        if changed { host.reconnect() }
-                    }
+                    if projects.managesHost { projects.apply(draft) }
                     close()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -189,7 +189,7 @@ struct ProjectEditor: View {
         .padding(compact ? 14 : 24)
         .frame(width: compact ? nil : 430, height: compact ? nil : 410)
         .background(.background.opacity(0.85), in: RoundedRectangle(cornerRadius: 16))
-        .onAppear { draft = projects.folders }
+        .onAppear { draft = projects.folders.map(\.checked) }
         .onChange(of: projects.folders) {
             if draft != projects.folders { close() }
         }

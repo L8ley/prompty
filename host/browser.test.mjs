@@ -4,17 +4,23 @@ import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 
 const app = await readFile(new URL('../web/app.js', import.meta.url), 'utf8')
+const companion = await readFile(new URL('../web/companion.js', import.meta.url), 'utf8')
+const simulator = await readFile(new URL('../web/simulator.js', import.meta.url), 'utf8')
 
-function browser() {
+function browser(panel) {
   const elements = new Map()
   const element = () => ({
     dataset: {}, children: [], value: '', classList: { toggle() {} },
-    setAttribute() {}, append() {}, replaceChildren() {},
+    setAttribute(name, value) { this[name] = String(value) },
+    addEventListener() {}, append() {}, replaceChildren() {},
   })
   const $ = selector => {
     if (!elements.has(selector)) elements.set(selector, element())
     return elements.get(selector)
   }
+  $('#face').getContext = () => ({ measureText: text => ({ width: text.length }) })
+  const screen = element()
+  screen.dataset.panel = panel
   const sent = []
   let socket
   class WebSocket {
@@ -23,16 +29,34 @@ function browser() {
     constructor() { socket = this }
     send(message) { sent.push(JSON.parse(message)) }
   }
-  runInNewContext(app + '\nfunction change() { ui() }', {
-    $, WebSocket, crypto, window: { addEventListener() {} },
-    document: { querySelectorAll: () => [], createElement: element },
-    location: { hash: '' }, sessionStorage: { getItem: () => '0'.repeat(64) },
-    ctx: { measureText: text => ({ width: text.length }) },
-    face: element(), companions: [{ name: 'Pip' }], who: 0, paused: false,
-    motion() {}, render() {}, setTimeout() {}, clearTimeout() {},
+  runInNewContext(companion + '\n' + (panel ? simulator : app) + '\nfunction render() {}', {
+    WebSocket, crypto, window: { addEventListener() {} },
+    document: {
+      querySelector: $, createElement: element, addEventListener() {},
+      querySelectorAll: selector => selector === '[data-panel]' ? [screen] : [],
+    },
+    location: { hash: panel ? '#playground/pip/' + panel : '' },
+    sessionStorage: { getItem: () => '0'.repeat(64) },
+    matchMedia: () => ({ matches: true }), cancelAnimationFrame() {},
+    setTimeout, clearTimeout, setInterval, clearInterval,
   })
   const receive = message => socket.onmessage({ data: JSON.stringify(message) })
-  return { $, receive, sent }
+  return { $, receive, sent, screen }
+}
+
+for (const panel of ['approval', 'question']) {
+  test('simulator leaves the ' + panel + ' open after a voice message', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    const { $, screen } = browser(panel)
+    assert.equal($('#talk').disabled, false)
+    assert.equal($('#side').disabled, false)
+    $('#talk').onclick({ detail: 0 })
+    t.mock.timers.runAll()
+    assert.match($('#notice').textContent, /Sending .*Audio tests/)
+    t.mock.timers.runAll()
+    assert.match($('#notice').textContent, new RegExp('sent.*' + panel + '.*open', 'i'))
+    assert.equal(screen['aria-pressed'], 'true')
+  })
 }
 
 for (const [state, expected] of [
@@ -41,7 +65,7 @@ for (const [state, expected] of [
 ]) {
   test('browser clears private text and keeps the ' + state + ' result with its conversation', () => {
     const { $, receive, sent } = browser()
-    const session = { id: 'one', revision: 'a', name: 'Project', canType: true }
+    const session = { id: 'one', revision: 'a', name: 'Project', state: 'idle', canType: true }
     const other = { ...session, id: 'two', name: 'Other project' }
     const open = { type: 'snapshot', selected: session.id, sessions: [session, other], companion: 'Pip' }
     receive(open)

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createController } from '../../host/controller.mjs'
@@ -9,7 +10,7 @@ test('native controls change the shared selection and companion without deliveri
   let locked = false
   const agent = { project: 'Calendar', agent: 'Codex', revision: 'initial', actions: ['send'] }
   const controller = createController({
-    preferences: { companion: 'Pip', delivery: 'steer' },
+    preferences: { companion: 'Pip' },
     save: (next) => {
       saved.push(next)
     },
@@ -21,7 +22,7 @@ test('native controls change the shared selection and companion without deliveri
           { ...agent, id: 'b', name: 'Edit', state: 'idle' },
         ]
       },
-      async select(id) {
+      select(id) {
         if (saved.length && id === 'a') locked = true
       },
       async send({ id, text, mode, revision }) {
@@ -41,7 +42,19 @@ test('native controls change the shared selection and companion without deliveri
     { token: 'short' }, { bridgeToken: 'short' }, { roots: [] }, { roots: ['relative'] }, { pid: 0 },
   ].map((change, i) => writeEndpoint('invalid-' + i, change))
   const reopened = writeEndpoint('reopened.json', { roots: [join(dir, 'Calendar')] })
+  const host = join(dir, 'PromptyHost', 'host')
+  mkdirSync(host, { recursive: true })
+  writeFileSync(join(host, 'main.mjs'), `
+    import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+    import { parseArgs } from 'node:util'
+    const { values } = parseArgs({ options: { root: { type: 'string', multiple: true }, desktop: { type: 'boolean' } } })
+    const roots = values.root.map(path => realpathSync(path))
+    const endpoint = { ...JSON.parse(readFileSync('../desktop.json')), pid: process.pid }
+    writeFileSync('../wider.json', JSON.stringify(endpoint), { mode: 0o600 })
+    writeFileSync('../managed.json', JSON.stringify({ ...endpoint, roots }), { mode: 0o600 })
+    process.stdin.resume()
+  `)
   await run(15_000, reopened, ...invalid)
-  assert.deepEqual(saved, [{ companion: 'Tuck', delivery: 'steer' }])
+  assert.deepEqual(saved, [{ companion: 'Tuck' }])
   assert.deepEqual(delivered, [])
 })

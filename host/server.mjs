@@ -26,8 +26,6 @@ const assets = new Map([
   ['/simulator.html', ['simulator.html', 'text/html']],
   ['/mac/Artwork/Pip.svg', ['mac/Artwork/Pip.svg', 'image/svg+xml']],
   ['/mac/Artwork/Tuck.svg', ['mac/Artwork/Tuck.svg', 'image/svg+xml']],
-  ['/studies.png', ['studies.png', 'image/png']],
-  ['/direction.md', ['direction.md', 'text/plain']],
 ])
 
 function page(req, res) {

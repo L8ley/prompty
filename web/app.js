@@ -26,8 +26,7 @@ const sampleRate = 24000,
 const confirmationMs = 3000
 const talk = $('#talk'),
   side = $('#side'),
-  draft = $('#draft'),
-  delivery = $('#delivery')
+  draft = $('#draft')
 const buttons = [...document.querySelectorAll('.companion button')]
 const transcript = $('#transcript')
 let socket,
@@ -155,10 +154,6 @@ function ui() {
   $('#talk span').textContent = job?.holding ? 'Release to send' : (job?.phase ?? 'Hold to talk')
   $('#discard').hidden = !canCancel
   $('#discard').textContent = 'Discard recording'
-  delivery.disabled = busy || !snapshot
-  if (snapshot) delivery.value = snapshot.delivery
-  $('#policy').textContent =
-    'Release to send to the selected conversation. Approvals stay in the terminal.'
   $('#notice').textContent = notice
   $('#devices').textContent = snapshot?.device
     ? 'Device connected'
@@ -231,8 +226,6 @@ function voiceMessage(message) {
       return complete('Accepted by the agent.', 'Sent')
     case 'forwarded':
       return complete('Forwarded to the Claude channel. Check the terminal for delivery.', 'Forwarded')
-    case 'queued':
-      return complete('Queued for the next turn.', 'Queued')
     case 'canceled':
     case 'error':
       return complete(message.text)
@@ -431,10 +424,9 @@ for (const button of buttons) {
     send({ type: 'companion', name: button.textContent })
   }
 }
-delivery.onchange = () => send({ type: 'delivery', mode: delivery.value })
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') discard()
-  if (e.code !== 'Space' || e.target.closest('textarea,select,a,summary,button:not(.talk):not(#side)')) return
+  if (e.code !== 'Space' || e.target.closest('textarea,a,button:not(.talk):not(#side)')) return
   e.preventDefault()
   if (!e.repeat) void record('keyboard')
 })

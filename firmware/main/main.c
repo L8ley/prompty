@@ -1,16 +1,10 @@
-#include <string.h>
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "prompty.h"
 
-Model model = {.snapshot.selected = -1};
 SemaphoreHandle_t model_lock;
 
-void notice(const char *message) {
-    strlcpy(model.notice, message, sizeof(model.notice));
-    model.notice_until = now_ms() + 3500;
-    model.version++;
-}
+int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
 void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());

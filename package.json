@@ -1,6 +1,6 @@
 {
   "name": "prompty",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "license": "MIT",
   "homepage": "https://l8ley.github.io/prompty/",
@@ -16,11 +16,13 @@
     "test": "node --test 'host/**/*.test.mjs'",
     "test:codex": "node --test host/agents/codex.live.mjs",
     "test:mac": "node --test 'mac/Tests/*.test.mjs'",
+    "test:firmware": "bash firmware/test.sh",
     "test:dmg": "bash mac/Distribution/test.sh",
     "mac": "bash mac/build.sh",
     "dmg": "bash mac/Distribution/package.sh --local",
     "release:mac": "bash mac/Distribution/package.sh --release",
-    "check": "node --check docs/guide.js && node --check docs/manual.js && node --check web/simulator.js && node --check web/app.js && node --check web/capture.js && node --check web/companion.js && node --run test"
+    "check": "node --check docs/guide.js && node --check docs/manual.js && node --check web/simulator.js && node --check web/app.js && node --check web/capture.js && node --check web/companion.js && node --run test",
+    "verify": "node --run check && node --run test:codex && node --run test:firmware && if [ \"$(uname -s)\" = Darwin ]; then node --run test:mac; fi"
   },
   "dependencies": {
     "ws": "8.23.3"

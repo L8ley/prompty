@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { WebSocketServer } from 'ws'
+import { createController } from '../controller.mjs'
 import { createAgents } from './index.mjs'
 
 async function setup(t) {
-  const root = await mkdtemp('/tmp/agents-')
+  const root = await realpath(await mkdtemp('/tmp/agents-'))
   const socketPath = root + '/socket'
   const server = createServer()
   const ws = new WebSocketServer({ server })
@@ -26,7 +27,8 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
   }
   const turn = { id: randomUUID(), items: [], status: 'inProgress' }
   const writes = [], errors = []
-  const boundary = { env, root, thread, turn, writes, errors, unreadableIds: [] }
+  const threads = [thread]
+  const boundary = { env, root, thread, threads, turn, writes, errors, unreadableIds: [] }
   ws.on('connection', socket => {
     boundary.socket = socket
     socket.on('message', frame => {
@@ -36,15 +38,19 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
         case 'initialize': result = { userAgent: boundary.userAgent ?? 'prompty/0.178.0 (fixture)' }; break
         case 'initialized': return
         case 'thread/loaded/list':
-          result = { data: boundary.unloaded ? [] : [thread.id, ...boundary.unreadableIds] }
+          result = { data: boundary.unloaded ? [] : [...threads.map(t => t.id), ...boundary.unreadableIds] }
           break
         case 'thread/list':
           if (params.includedThreadIds.some(id => boundary.unreadableIds.includes(id))) {
             return socket.send(JSON.stringify({ id, error: { code: -32603 } }))
           }
-          result = { data: boundary.hidden && params.currentAccountOnly ? [] : [thread] }
+          result = { data: boundary.hidden && params.currentAccountOnly ? [] : threads.filter(t => params.includedThreadIds.includes(t.id)) }
           break
-        case 'thread/turns/list': result = { data: [turn] }; break
+        case 'thread/turns/list':
+          if (params.threadId === boundary.stalledThread) return t.mock.timers.runAll()
+          if (params.threadId === boundary.turnError) return socket.send(JSON.stringify({ id, error: { code: -32603 } }))
+          result = { data: [turn] }
+          break
         case 'thread/items/list': {
           if (boundary.historyError) return socket.send(JSON.stringify({ id, error: { code: -32602 } }))
           const items = boundary.history ?? []
@@ -54,7 +60,7 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
         }
         case 'thread/read':
           boundary.onRead?.()
-          result = { thread }
+          result = { thread: threads.find(t => t.id === params.threadId) }
           break
         case 'turn/start':
         case 'turn/steer':
@@ -71,7 +77,7 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
     })
   })
   const agents = createAgents({
-    roots: [root], onError: e => errors.push(e.message), onChange() {}, allowIdle: true, env,
+    roots: [root], onError: e => errors.push(e.message), onChange: () => boundary.onChange?.(), env,
   })
   t.after(async () => {
     await agents.close()
@@ -82,7 +88,7 @@ printf '{"status":"running","socketPath":"%s","appServerVersion":"%s"}' "$socket
   boundary.agents = agents
   boundary.selected = async () => {
     const [row] = await agents.list()
-    await agents.select(row.id)
+    agents.select(row.id)
     return (await agents.list())[0]
   }
   boundary.send = (row, mode = 'steer', canSend = () => true) => agents.send({
@@ -179,9 +185,9 @@ test('Codex holds the question until all matching answers arrive, even while wor
   })
   turn.items = [{ type: 'agentMessage', text: 'Still working', phase: 'commentary' }]
   assert.equal((await agents.list())[0].state, 'waiting')
-  await agents.select(null)
+  agents.select(null)
   assert.equal((await agents.list())[0].state, 'waiting')
-  await agents.select(open.id)
+  agents.select(open.id)
   assert.equal((await agents.list())[0].state, 'waiting')
   thread.status.activeFlags = ['waitingOnApproval']
   assert.equal((await agents.list())[0].state, 'waiting')
@@ -243,6 +249,58 @@ test('a rejected question history read keeps the session available and does not 
   fixture.historyError = false
   fixture.history.push(reply('ask', 0))
   assert.equal((await agents.list())[0].state, 'working')
+})
+
+test('switching publishes only the inspected selection, even during a scan', async t => {
+  const fixture = await setup(t)
+  const { agents, thread, threads } = fixture
+  threads.push({ ...thread, id: randomUUID(), sessionId: randomUUID(), canAcceptDirectInput: false })
+  const controller = createController({
+    agents, isUnlocked: async () => true, speech: { maxSeconds: 120 }, preferences: { companion: 'Pip' },
+  })
+  fixture.onChange = () => controller.refresh()
+  const messages = []
+  const board = controller.connect(message => messages.push(message), 'device')
+  t.after(board.disconnect)
+  await controller.refresh({ poll: true })
+  const [first, second] = messages.pop().sessions
+  const poll = controller.refresh({ poll: true })
+  board.receive({ type: 'select', id: first.id })
+  await poll
+  assert.deepEqual(messages.map(m => [m.selected, m.sessions[0].canTalk]), [[first.id, true]])
+  messages.length = 0
+  fixture.onRead = () => {
+    fixture.onRead = undefined
+    board.receive({ type: 'select', id: second.id })
+  }
+  await controller.refresh()
+  assert.deepEqual(messages.map(m => [m.selected, m.sessions[1].canTalk]), [[second.id, false]])
+  messages.length = 0
+  fixture.closeAfterRead = true
+  fixture.onRead = () => { fixture.unloaded = true }
+  board.receive({ type: 'select', id: first.id })
+  await controller.refresh({ poll: true })
+  assert.deepEqual(messages.map(m => m.selected), [null])
+})
+
+test('an unrelated turn read failure preserves dictation, a failed target check blocks it', async t => {
+  const fixture = await setup(t)
+  const { agents, selected, send, thread, threads, writes, errors } = fixture
+  const other = { ...thread, id: randomUUID(), sessionId: randomUUID() }
+  threads.push(other)
+  const row = await selected()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const failure of ['turnError', 'stalledThread']) {
+    fixture[failure] = other.id
+    const [current] = await agents.list()
+    assert.equal(current?.dictation, row.dictation, failure)
+    fixture[failure] = undefined
+  }
+  assert.equal(errors.length, 2)
+  await send(row, 'dictate')
+  fixture.turnError = thread.id
+  await assert.rejects(send(row, 'dictate'), /Nothing sent/)
+  assert.deepEqual(writes.map(write => write.params.threadId), [thread.id])
 })
 
 test('unknown Codex activity flags do not signal a question or authorize steering', async t => {
@@ -458,7 +516,7 @@ test('Claude agent view can list blocked jobs without a process or session ID', 
   assert.deepEqual(rows.map(row => row.state), ['waiting', 'approval', 'working'])
   for (const row of rows) {
     assert.deepEqual(row.actions, [])
-    await agents.select(row.id)
+    agents.select(row.id)
     await assert.rejects(send(row))
   }
   assert.deepEqual(writes, [])

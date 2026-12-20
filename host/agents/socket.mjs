@@ -71,9 +71,10 @@ export async function connectCodex(env, onEvent, onClose) {
   async function call(method, params) {
     if (socket.readyState !== WebSocket.OPEN) throw new Error('Codex disconnected')
     const id = ++nextId
-    const timer = setTimeout(close, timeoutMs)
+    let timer
     try {
       return await new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Codex request timed out')), timeoutMs)
         pending.set(id, { resolve, reject })
         socket.send(JSON.stringify({ id, method, params }))
       })

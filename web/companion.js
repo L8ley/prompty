@@ -473,7 +473,7 @@ function drawTransition(context,who,state,progress){
  const {pose,movement}=transitionFrame(state,progress,{pose:poses[0],movement:settled(0,0)})
  draw(context,who,state,'home',null,pose,0,0,0,1,movement)
 }
-function draw(c,who,state,view,session,a,t,blink,level,alpha=1,m=settled(state,level)){
+function draw(c,who,state,view,session,a,t,blink,level,alpha,m){
  c.save()
  c.fillStyle='#000';c.fillRect(0,0,466,466)
  c.lineCap='round';c.lineJoin='round';c.textAlign='center'

@@ -90,10 +90,13 @@ struct Conversations: View {
                     }
                 }
             } else if projects.managesHost && projects.roots.isEmpty {
-                empty("Choose a project", "Share conversations in a folder and its subfolders with Prompty.") {
+                empty(projects.unavailableNotice ?? "Choose a project", "Share conversations in a folder and its subfolders with Prompty.") {
                     if !compact { Button("Shared projects", action: openProjects) }
                 }
             } else if let snapshot = host.snapshot {
+                if let notice = projects.unavailableNotice {
+                    Button(notice, action: openProjects).buttonStyle(.link).padding(.bottom, 8)
+                }
                 if !snapshot.message.isEmpty {
                     empty("Conversations unavailable", snapshot.message)
                 } else if snapshot.sessions.isEmpty {

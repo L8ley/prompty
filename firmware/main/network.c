@@ -12,13 +12,9 @@
 #include "store/config/ble_store_config.h"
 #include "identity.h"
 #include "prompty.h"
-#include "wire.h"
 
-enum { COMMAND_SIZE = AUDIO_PACKET_SIZE - HEADER_SIZE, SEND_TIMEOUT_MS = 800, REPLY_TIMEOUT_MS = 35000,
-       PAIR_TIMEOUT_MS = 60000, VERIFY_TIMEOUT_MS = 90000 };
+enum { SEND_TIMEOUT_MS = 800, PAIR_TIMEOUT_MS = 60000, VERIFY_TIMEOUT_MS = 90000 };
 
-static AudioQueue *audio;
-static char command[COMMAND_SIZE], pending_id[HANDLE_SIZE];
 static Inbox *inbox;
 static ble_addr_t owner;
 static uint16_t connection = BLE_HS_CONN_HANDLE_NONE, notify_handle;
@@ -32,157 +28,6 @@ static struct {
     size_t sent, length;
     int64_t deadline;
 } pending;
-
-static void ready(void) {
-    memset(audio, 0, sizeof *audio);
-    model.voice = READY;
-    model.level = 0;
-    model.deadline = 0;
-    model.utterance[0] = 0;
-    model.version++;
-}
-
-static void offline(void) {
-    if (model.voice == SENDING || model.voice == TRANSCRIBING) notice("Check delivery on computer.");
-    else if (model.voice != READY) notice("Disconnected. Nothing sent.");
-    model.online = false;
-    model.selecting = false;
-    memset(&model.snapshot, 0, sizeof model.snapshot);
-    model.snapshot.selected = -1;
-    memset(model.transcript, 0, sizeof model.transcript);
-    command[0] = 0;
-    memset(model.code, 0, sizeof model.code);
-    ready();
-}
-
-static const char *request_blocker(void) {
-    if (model.voice != READY) return "Wait for delivery";
-    if (!model.online) return "Connect your Mac to talk.";
-    if (model.selecting) return "Switching sessions. Hold again.";
-    if (command[0]) return "Busy. Release and hold again.";
-    return NULL;
-}
-
-bool can_start_voice(void) {
-    if (model.screen == ASLEEP) return false;
-    if (model.screen == IN_MENU) model.screen = SHOW_HOME;
-    const char *blocker = request_blocker();
-    if (blocker) notice(blocker);
-    else if (!selected()) notice(*model.snapshot.message ? model.snapshot.message : "Choose a session first.");
-    else if (!selected()->can_talk) notice("Voice unavailable. Check your Mac.");
-    else return true;
-    return false;
-}
-
-void select_session(const char *id) {
-    if (request_blocker() || !valid_handle(id) || (selected() && !strcmp(id, selected()->id))) return;
-    snprintf(command, sizeof command, "{\"type\":\"select\",\"id\":\"%s\"}", id);
-    strlcpy(pending_id, id, sizeof pending_id);
-    model.selecting = true;
-    model.deadline = now_ms() + CONTROL_TIMEOUT_MS;
-    model.version++;
-}
-
-void select_companion(bool tuck) {
-    if (request_blocker() || tuck == model.snapshot.tuck) return;
-    snprintf(command, sizeof command, "{\"type\":\"companion\",\"name\":\"%s\"}", tuck ? "Tuck" : "Pip");
-}
-
-bool send_voice(enum Action action, const int16_t *pcm) {
-    if (action == BEGIN) {
-        audio->max_frames = model.snapshot.max_frames;
-        snprintf(model.utterance, sizeof model.utterance, "%08x%08x", (unsigned)esp_random(), (unsigned)esp_random());
-        snprintf(command, sizeof command,
-                 "{\"type\":\"begin\",\"id\":\"%s\",\"revision\":\"%s\",\"utterance\":\"%s\",\"sampleRate\":%d}",
-                 selected()->id, selected()->revision, model.utterance, RATE);
-        model.voice = STARTING;
-        model.deadline = now_ms() + CONTROL_TIMEOUT_MS;
-        model.notice_until = 0;
-        memset(model.transcript, 0, sizeof model.transcript);
-    } else if (action == FRAME) {
-        if (!queue_audio(audio, pcm)) {
-            notice(audio->recorded == audio->max_frames ? "Try a shorter prompt."
-                                                        : "Connection too slow. Try again.");
-            return false;
-        }
-    } else if (action == END && audio->recorded) {
-        model.voice = DRAINING;
-        model.deadline = now_ms() + CONTROL_TIMEOUT_MS;
-    } else {
-        if (command[0]) command[0] = 0;
-        else snprintf(command, sizeof command, "{\"type\":\"cancel\",\"utterance\":\"%s\"}", model.utterance);
-        ready();
-        memset(model.transcript, 0, sizeof model.transcript);
-        if (!model.notice_until) notice("Nothing sent.");
-    }
-    model.version++;
-    return true;
-}
-
-static bool voice_update(cJSON *root) {
-    const char *id = string_field(root, "utterance");
-    const char *state = string_field(root, "state");
-    const char *text = string_field(root, "text");
-    if (!id || !state || !text || strlen(text) >= MESSAGE_SIZE) return false;
-    if (model.voice == READY || strcmp(id, model.utterance)) return true;
-    if (!strcmp(state, "listening")) {
-        audio->listening = true;
-        if (model.voice == STARTING) model.voice = RECORDING;
-    } else if (!strcmp(state, "partial")) {
-        strlcpy(model.transcript, text, sizeof model.transcript);
-    } else if (!strcmp(state, "transcribing")) {
-        model.voice = TRANSCRIBING;
-    } else if (!strcmp(state, "sending")) {
-        model.voice = SENDING;
-        model.deadline = now_ms() + REPLY_TIMEOUT_MS;
-        strlcpy(model.transcript, text, sizeof model.transcript);
-    } else {
-        if (!strcmp(state, "sent")) notice("Sent");
-        else if (!strcmp(state, "queued")) notice("Queued");
-        else if (!strcmp(state, "forwarded")) notice("Forwarded");
-        else if (!strcmp(state, "error") || !strcmp(state, "canceled")) {
-            memset(model.transcript, 0, sizeof model.transcript);
-            notice(text);
-        } else return false;
-        ready();
-    }
-    model.version++;
-    return true;
-}
-
-static bool receive_message(cJSON *root) {
-    const char *type = string_field(root, "type");
-    if (!type) return false;
-    if (!strcmp(type, "voice")) return voice_update(root);
-    if (!strcmp(type, "error")) {
-        const char *message = string_field(root, "message");
-        if (!message || strlen(message) >= MESSAGE_SIZE) return false;
-        model.selecting = false;
-        notice(message);
-        return true;
-    }
-    if (strcmp(type, "snapshot")) return false;
-    static Snapshot snapshot;
-    if (!decode_snapshot(root, &snapshot)) return false;
-    Session *before = selected();
-    Session *after = snapshot.selected < 0 ? NULL : &snapshot.sessions[snapshot.selected];
-    bool changed = !before || !after || strcmp(before->id, after->id) || strcmp(before->revision, after->revision);
-    if (changed) memset(model.transcript, 0, sizeof model.transcript);
-    if (model.voice == STARTING || model.voice == RECORDING || model.voice == DRAINING) {
-        if (changed || !after->can_talk) {
-            notice("Conversation changed. Nothing sent.");
-            send_voice(CANCEL, NULL);
-        }
-    }
-    if (model.selecting && after && !strcmp(after->id, pending_id)) model.selecting = false;
-    model.snapshot = snapshot;
-    if (!model.online) ESP_LOGI("prompty", "Bluetooth session ready");
-    model.online = true;
-    memset(model.code, 0, sizeof model.code);
-    model.version++;
-    memset(&snapshot, 0, sizeof snapshot);
-    return true;
-}
 
 // Only a USB reset can replace the owner, even when NimBLE has spare bond slots.
 static int save_bond(int type, const union ble_store_value *value) {
@@ -234,11 +79,9 @@ static bool answer_probe(void) {
     }
     xSemaphoreTake(model_lock, portMAX_DELAY);
     show_code(proof.code);
-    int length = snprintf(command, sizeof command,
-                          "{\"type\":\"ready\",\"key\":\"%s\",\"signature\":\"%s\"}",
-                          proof.key, proof.signature);
+    bool queued = queue_proof(proof.key, proof.signature);
     xSemaphoreGive(model_lock);
-    if (length < 0 || length >= sizeof command) return false;
+    if (!queued) return false;
     handshake_deadline = now_ms() + VERIFY_TIMEOUT_MS;
     handshake = PROOF_READY;
     return true;
@@ -263,7 +106,9 @@ static int host_write(uint16_t handle, uint16_t attr, struct ble_gatt_access_ctx
             valid = true;
         } else if (root && handshake == PROOF_READY) {
             xSemaphoreTake(model_lock, portMAX_DELAY);
+            bool was_online = model.online;
             valid = receive_message(root);
+            if (!was_online && model.online) ESP_LOGI("prompty", "Bluetooth session ready");
             xSemaphoreGive(model_lock);
         }
         cJSON_Delete(root);
@@ -299,55 +144,6 @@ static const struct ble_gatt_svc_def services[] = {
     {0}
 };
 
-static bool check_deadlines(void) {
-    int64_t now = now_ms();
-    if (!model.online && now >= handshake_deadline) return false;
-    // Frame count limits capture. A release within the limit gets its own transport deadline.
-    if ((model.selecting || (model.voice != READY && model.voice != RECORDING)) && now >= model.deadline) {
-        if (model.selecting) {
-            model.selecting = false;
-            notice("Selection timed out.");
-        } else if (model.voice == SENDING || model.voice == TRANSCRIBING) {
-            return false;
-        } else {
-            notice("Recording timed out.");
-            send_voice(CANCEL, NULL);
-        }
-    }
-    if (model.voice == READY && model.notice_until && now >= model.notice_until) {
-        memset(model.transcript, 0, sizeof model.transcript);
-        model.notice_until = 0;
-        model.version++;
-    }
-    return true;
-}
-
-static void next_packet(void) {
-    static uint8_t step_index;
-    AudioFrame frame;
-    if (model.voice == DRAINING && atomic_load(&capture.cancel)) send_voice(CANCEL, NULL);
-    if (!command[0] && next_audio(audio, &frame)) {
-        step_index = encode_audio(&frame, frame.index ? step_index : 0, pending.bytes);
-        mbedtls_platform_zeroize(&frame, sizeof frame);
-        pending.length = AUDIO_PACKET_SIZE;
-    } else {
-        if (!command[0] && model.voice == DRAINING && audio->listening) {
-            snprintf(command, sizeof command, "{\"type\":\"end\",\"utterance\":\"%s\",\"frames\":%u}",
-                     model.utterance, audio->sent);
-            model.voice = TRANSCRIBING;
-            model.deadline = now_ms() + REPLY_TIMEOUT_MS;
-            model.version++;
-        }
-        if (!command[0]) return;
-        size_t length = strlen(command);
-        write_header(pending.bytes, JSON_MESSAGE, length);
-        memcpy(pending.bytes + HEADER_SIZE, command, length);
-        pending.length = HEADER_SIZE + length;
-        command[0] = 0;
-    }
-    pending.deadline = now_ms() + SEND_TIMEOUT_MS;
-}
-
 // Run in the NimBLE queue so disconnection clears every partial packet before handle reuse.
 static bool send_packets(void) {
     enum { ATT_OVERHEAD = 3, PACKETS_PER_TICK = 3 };
@@ -356,7 +152,8 @@ static bool send_packets(void) {
     for (int i = 0; i < PACKETS_PER_TICK; i++) {
         if (!pending.length) {
             xSemaphoreTake(model_lock, portMAX_DELAY);
-            next_packet();
+            pending.length = next_packet(pending.bytes);
+            pending.deadline = now_ms() + SEND_TIMEOUT_MS;
             xSemaphoreGive(model_lock);
             if (!pending.length) return true;
         }
@@ -413,7 +210,7 @@ static void service_link(struct ble_npl_event *event) {
         return;
     }
     xSemaphoreTake(model_lock, portMAX_DELAY);
-    bool valid = check_deadlines();
+    bool valid = (model.online || now_ms() < handshake_deadline) && check_deadlines();
     unsigned delay_ms = model.voice == READY ? IDLE_MS : ACTIVE_MS;
     xSemaphoreGive(model_lock);
     // ATT can accept an encrypted challenge before ENC_CHANGE confirms the stored bond.
@@ -537,9 +334,10 @@ static void host_task(void *arg) {
 void ble_store_config_init(void);
 
 void start_bluetooth(void) {
-    audio = heap_caps_calloc(1, sizeof *audio, MALLOC_CAP_SPIRAM);
+    AudioQueue *audio = heap_caps_malloc(sizeof *audio, MALLOC_CAP_SPIRAM);
     inbox = heap_caps_calloc(1, sizeof *inbox, MALLOC_CAP_SPIRAM);
     ESP_ERROR_CHECK(audio && inbox ? ESP_OK : ESP_ERR_NO_MEM);
+    init_controller(audio);
     ESP_ERROR_CHECK(nimble_port_init());
     ble_hs_cfg.reset_cb = reset;
     ble_hs_cfg.sync_cb = synced;

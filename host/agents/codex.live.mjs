@@ -34,7 +34,7 @@ async function dictate(agents, name, whileSpeaking) {
   const speech = await createSpeech()
   const controller = createController({
     agents, speech, isUnlocked: async () => true,
-    preferences: { companion: 'Pip', delivery: 'steer' },
+    preferences: { companion: 'Pip' },
   })
   const service = await listen({ controller, port: 0 })
   const board = new WebSocket('ws://' + new URL(service.url).host + '/device', service.desktop.bridgeToken)
@@ -138,7 +138,7 @@ test('a second client steers an existing turn, dictates over the authenticated M
   const events = []
   const owner = await until(async () => connectCodex(env, method => events.push(method), () => {}))
   const errors = []
-  const agents = createAgents({ roots: [root], env, allowIdle: true, onChange() {}, onError: e => errors.push(e.message) })
+  const agents = createAgents({ roots: [root], env, onChange() {}, onError: e => errors.push(e.message) })
   t.after(async () => {
     owner.close()
     await agents.close()
@@ -161,7 +161,7 @@ test('a second client steers an existing turn, dictates over the authenticated M
   })
   assert.notEqual(sessions[0].name, sessions[1].name)
   const { id } = sessions[0]
-  await agents.select(id)
+  agents.select(id)
   async function selected() {
     return (await agents.list()).find(row => row.id === id)
   }
@@ -245,7 +245,7 @@ test('a second client steers an existing turn, dictates over the authenticated M
 
   const other = sessions[1]
   const otherId = histories.find(thread => thread.id !== threadId).id
-  await agents.select(other.id)
+  agents.select(other.id)
   const { dictation } = (await agents.list()).find(row => row.id === other.id)
   const dictateAfterTurn = cwd => {
     let intervened = false

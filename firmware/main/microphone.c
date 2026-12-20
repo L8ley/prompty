@@ -2,14 +2,14 @@
 #include "driver/i2s_tdm.h"
 #include "esp_codec_dev_defaults.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "mbedtls/platform_util.h"
 #include "prompty.h"
 
 enum { TALK_KEY = GPIO_NUM_0, POLL_MS = 5, TDM_SLOTS = 4, RECORD_PRIORITY = 7,
        DMA_BUFFERS = 10, READ_TIMEOUT_MS = (DMA_BUFFERS - 1) * FRAME_MS,
-       NOISE_FLOOR = 64, SPEECH_LEVEL = 2400, MIC_GAIN_DB = 30 };
+       MIC_GAIN_DB = 30 };
 static i2s_chan_handle_t receiver;
-Capture capture;
 
 static void IRAM_ATTR release(void *arg) {
     button_released(&capture, esp_timer_get_time());
@@ -57,23 +57,14 @@ static bool init_receiver(void) {
            codec->set_mic_gain(codec, MIC_GAIN_DB) == ESP_CODEC_DEV_OK;
 }
 
-static int meter(int previous, const int16_t *pcm) {
-    int energy = 0;
-    for (int i = 0; i < SAMPLES; i++) energy += abs(pcm[i]);
-    int amplitude = energy / SAMPLES - NOISE_FLOOR;
-    int level = amplitude * 100 / SPEECH_LEVEL;
-    int decay = previous * 4 / 5;
-    if (level < decay) return decay;
-    return level > 100 ? 100 : level;
-}
-
 static bool begin_recording(void) {
     if (!can_start_voice()) return false;
     if (!receiver || i2s_channel_enable(receiver) != ESP_OK) {
         notice("Microphone unavailable.");
         return false;
     }
-    return send_voice(BEGIN, NULL);
+    begin_voice(esp_random(), esp_random());
+    return true;
 }
 
 static void record(void *arg) {
@@ -93,27 +84,10 @@ static void record(void *arg) {
         size_t bytes = 0;
         esp_err_t result = i2s_channel_read(receiver, pcm, sizeof pcm, &bytes, READ_TIMEOUT_MS);
         xSemaphoreTake(model_lock, portMAX_DELAY);
-        bool capturing = model.voice == STARTING || model.voice == RECORDING;
-        bool complete = result == ESP_OK && bytes == sizeof pcm;
-        enum Action action = read_frame(&capture, &button, pcm, capturing && complete);
-        if (action == CANCEL) {
-            if (capturing && (!complete || atomic_load(&capture.overrun)))
-                notice(result == ESP_ERR_TIMEOUT ? "Mic timed out. Try again." : "Mic lost audio. Try again.");
-        } else if (action == FRAME || capture.tail_samples) {
-            if (!send_voice(FRAME, pcm)) {
-                button.recording = false;
-                action = CANCEL;
-            } else if (action == FRAME) {
-                model.level = meter(model.level, pcm);
-                model.version++;
-            }
-        }
-        if (!button.recording) {
-            ESP_ERROR_CHECK(i2s_channel_disable(receiver));
-            if (capturing) send_voice(action, NULL);
-            model.level = 0;
-            model.version++;
-        }
+        enum ReadStatus status = result == ESP_ERR_TIMEOUT ? FRAME_TIMEOUT :
+                                 result == ESP_OK && bytes == sizeof pcm ? FRAME_OK : FRAME_LOST;
+        record_frame(&button, pcm, status);
+        if (!button.recording) ESP_ERROR_CHECK(i2s_channel_disable(receiver));
         xSemaphoreGive(model_lock);
         mbedtls_platform_zeroize(pcm, sizeof pcm);
     }

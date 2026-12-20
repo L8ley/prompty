@@ -64,6 +64,7 @@ final class HostClient: ObservableObject {
     private let session = URLSession(configuration: .ephemeral, delegate: LoopbackOnly(), delegateQueue: nil)
     private var socket: URLSessionWebSocketTask?
     private var connection: Task<Void, Never>?
+    private var rootChanges: AnyCancellable?
     private static let firstRetryMs = 500
     private static let maximumRetryMs = 10_000
 
@@ -71,7 +72,9 @@ final class HostClient: ObservableObject {
         self.projects = projects
         self.port = port
         self.endpoint = endpoint
-        reconnect()
+        rootChanges = projects.$folders.map(\.availablePaths).removeDuplicates().sink { [weak self] _ in
+            self?.reconnect()
+        }
     }
 
     var selection: Conversation? { snapshot?.selection }
@@ -111,6 +114,7 @@ final class HostClient: ObservableObject {
         connection?.cancel()
         disconnect()
         connection = Task {
+            guard !projects.roots.isEmpty else { return }
             var delayMs = Self.firstRetryMs
             while !Task.isCancelled {
                 do {

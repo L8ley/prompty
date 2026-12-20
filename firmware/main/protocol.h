@@ -6,7 +6,6 @@
 #include "controls.h"
 #include "motion.h"
 
-enum Voice { READY, STARTING, RECORDING, DRAINING, TRANSCRIBING, SENDING };
 enum { RATE = 24000, FRAME_MS = 20, SAMPLES = RATE * FRAME_MS / 1000,
        MAX_SESSIONS = 12, HANDLE_SIZE = 13, MESSAGE_SIZE = 513 };
 
@@ -111,10 +110,8 @@ static inline bool queue_audio(AudioQueue *queue, const int16_t *pcm) {
     return true;
 }
 
-static inline bool next_audio(AudioQueue *queue, AudioFrame *frame) {
-    if (!queue->listening || queue->sent == queue->recorded) return false;
-    AudioFrame *first = &queue->frames[queue->sent++ % QUEUE_FRAMES];
-    *frame = *first;
-    memset(first, 0, sizeof *first);
-    return true;
+// Encode and wipe the borrowed frame before releasing the model lock to the recorder.
+static inline AudioFrame *next_audio(AudioQueue *queue) {
+    if (!queue->listening || queue->sent == queue->recorded) return NULL;
+    return &queue->frames[queue->sent++ % QUEUE_FRAMES];
 }

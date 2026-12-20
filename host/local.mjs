@@ -64,17 +64,13 @@ export function publishDesktop(directory, endpoint, roots) {
 export function settings(directory) {
   privateDirectory(directory)
   const file = join(directory, 'settings.json')
-  const initial = existsSync(file)
-    ? JSON.parse(readFileSync(file, 'utf8'))
-    : { companion: 'Pip', delivery: 'steer' }
-  const { companion, delivery } = initial
-  if (!['Pip', 'Tuck'].includes(companion) || !['steer', 'queue'].includes(delivery)) {
-    throw new Error('Invalid companion or delivery preference in ' + file)
-  }
+  const { companion } = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { companion: 'Pip' }
+  if (!['Pip', 'Tuck'].includes(companion)) throw new Error('Invalid companion in ' + file)
   return {
-    preferences: { companion, delivery },
+    preferences: { companion },
     save(next) {
-      publish(file, JSON.stringify(next) + '\n')
+      // v0.2.1 refuses to start without a delivery preference.
+      publish(file, JSON.stringify({ ...next, delivery: 'steer' }) + '\n')
     },
   }
 }

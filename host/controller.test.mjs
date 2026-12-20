@@ -24,7 +24,6 @@ async function setup(t, {
     agent: 'Codex',
     state: 'working',
     actions: ['steer'],
-    currentTurn: 't1',
     ...session,
   }
   const calls = []
@@ -35,7 +34,7 @@ async function setup(t, {
   const bridge = createController({
     agents: {
       list: async () => (refreshRows ? refreshRows(agent) : [agent]),
-      select: async () => {},
+      select: () => false,
       async send({ canSend, onDispatch, ...request }) {
         beforeSend?.()
         if ((await canSend()) !== true) throw new Error('Blocked before dispatch')
@@ -56,7 +55,7 @@ async function setup(t, {
       },
     },
     isUnlocked: isUnlocked ?? (async () => unlocked),
-    preferences: { companion: 'Pip', delivery: 'steer' },
+    preferences: { companion: 'Pip' },
     save: () => {},
   })
   const messages = []
@@ -115,13 +114,13 @@ for (const source of ['device', 'browser']) {
   test(`${source} keeps the same Codex conversation through completion and a newer turn`, async (t) => {
     const s = await setup(t, { source, session: { dictation: 'conversation' } })
     const pressed = s.snapshot().sessions[0]
-    Object.assign(s.agent, { revision: 'b', state: 'idle', actions: ['send'], currentTurn: undefined })
+    Object.assign(s.agent, { revision: 'b', state: 'idle', actions: ['send'] })
     await s.bridge.refresh()
     s.begin(defaultUtterance, pressed)
     await nextTask()
     assert.equal(s.messages.at(-1).state, 'listening')
     s.frame()
-    Object.assign(s.agent, { revision: 'c', currentTurn: 't2', state: 'thinking', actions: ['steer'] })
+    Object.assign(s.agent, { revision: 'c', state: 'thinking', actions: ['steer'] })
     await s.bridge.refresh()
     const working = s.snapshot().sessions[0]
     assert.equal(working.voiceRevision, pressed.voiceRevision)
@@ -273,7 +272,7 @@ test('does not submit after stale revision', async (t) => {
 })
 
 test('an idle follow-up stays in its thread and a duplicate release never retries', async (t) => {
-  const s = await setup(t, { session: { state: 'idle', actions: ['send'], currentTurn: undefined } })
+  const s = await setup(t, { session: { state: 'idle', actions: ['send'] } })
   s.record()
   await s.transcribe('Proceed')
   s.record()
@@ -314,7 +313,7 @@ test('unsupported delivery never queues or falls back to sending', async (t) => 
   const s = await setup(t)
   s.client.receive({ type: 'delivery', mode: 'queue' })
   assert.equal(s.messages.at(-1).type, 'error')
-  assert.equal(s.snapshot().delivery, 'steer')
+  assert.ok(!('delivery' in s.snapshot()))
   assert.deepEqual(s.calls, [])
 })
 

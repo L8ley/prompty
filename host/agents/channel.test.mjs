@@ -21,7 +21,7 @@ async function fixture(t) {
   const child = spawn(process.execPath, [import.meta.dirname + '/channel.mjs', session.sessionId], {
     env, cwd: root, stdio: ['pipe', 'pipe', 'inherit'],
   })
-  const agents = createAgents({ roots: [root], env, allowIdle: true, onChange() {}, onError: assert.fail })
+  const agents = createAgents({ roots: [root], env, onChange() {}, onError: assert.fail })
   t.after(async () => {
     await agents.close()
     if (child.exitCode == null) {
@@ -64,7 +64,7 @@ async function pairedChannel(t) {
   const channel = await fixture(t)
   const { pair, agents, list } = channel
   assert.equal((await pair()).isError, false)
-  await agents.select((await list())[0].id)
+  agents.select((await list())[0].id)
   const [selected] = await list()
   assert.deepEqual(selected.actions, ['send'])
   return { ...channel, selected }
@@ -75,12 +75,12 @@ test('only a proven channel accepts an idle follow-up, once, with no permission 
   const [initial, other] = await list()
   assert.deepEqual(initial.actions, [])
   assert.equal((await pair(randomUUID())).isError, true)
-  await agents.select(initial.id)
+  agents.select(initial.id)
   assert.deepEqual((await list())[0].actions, [])
   assert.equal((await pair()).isError, false)
-  await agents.select(other.id)
+  agents.select(other.id)
   assert.deepEqual((await list())[1].actions, [])
-  await agents.select(initial.id)
+  agents.select(initial.id)
   const [selected] = await list()
   assert.deepEqual(selected.actions, ['send'])
   await assert.rejects(send(initial))

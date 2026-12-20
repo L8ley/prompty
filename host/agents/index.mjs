@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
 import { discover, dispatch } from './codex.mjs'
 import { claudeSessions, forward } from './sessions.mjs'
 import { commandJson, connectCodex } from './socket.mjs'
@@ -9,10 +8,10 @@ const celebrationMs = 1_500
 const changed = 'Conversation changed. Nothing sent.'
 const unknown = 'No receipt. Check your computer before trying again.'
 
-export function createAgents({ roots, onChange, onError, allowIdle = false, env = process.env }) {
+export function createAgents({ roots, onChange, onError, env = process.env }) {
   const status = { codex: 'unavailable', claude: 'unavailable' }
   const questions = new Map()
-  let allowed, client, generation, selected, pin, activeTurn, celebration
+  let client, generation, selected, pin, activeTurn, celebration
   let closed = false
   let scanning, sending = false
   let listing, claudeRows = [], nextClaudeScan = 0
@@ -78,7 +77,7 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
   }
 
   function options() {
-    return { roots: allowed, selected, generation, allowIdle, pin }
+    return { roots, selected, generation, pin }
   }
 
   async function claude(force = false) {
@@ -88,7 +87,7 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
         listing = await commandJson('claude', ['agents', '--json'], env)
       }
       if (listing === undefined) return { rows: [] }
-      const result = await claudeSessions(allowed, listing, selected, allowIdle && env.HOME)
+      const result = await claudeSessions(roots, listing, selected, env.HOME)
       status.claude = 'connected'
       claudeRows = result.rows
       return result
@@ -103,7 +102,6 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
 
   async function scan() {
     if (closed || !roots.length) return []
-    allowed ??= await Promise.all(roots.map(root => realpath(root)))
     const [codexRows, { rows }] = await Promise.all([codex(), claude()])
     return [...codexRows, ...rows]
   }
@@ -114,11 +112,11 @@ export function createAgents({ roots, onChange, onError, allowIdle = false, env 
       scanning ??= scan().finally(() => { scanning = undefined })
       return scanning
     },
-    async select(id) {
-      if (selected === id) return
+    select(id) {
+      if (selected === id) return false
       selected = id
       resetPin()
-      onChange()
+      return true
     },
     async send({ id, revision, mode, text, canSend, onDispatch }) {
       if (closed || sending || !id || selected !== id || typeof text !== 'string' || !text.trim()) {

@@ -7,6 +7,48 @@ struct ClientTests {
         while !condition() { try await Task.sleep(for: .milliseconds(20)) }
     }
 
+    static func verifySavedProjects(in directory: URL, port: Int) async throws {
+        let file = directory.appending(path: "managed.json")
+        let first = directory.appending(path: "First")
+        let moved = directory.appending(path: "Moved")
+        let replaced = directory.appending(path: "Replaced")
+        let inactive = ProjectFolder(path: directory.path, isShared: false)
+        let shared = [first, moved, replaced, directory.appending(path: "desktop.json")].map(\.path)
+        try FileManager.default.createSymbolicLink(at: replaced, withDestinationURL: directory)
+
+        let offline = ProjectHost(endpointFile: file, port: port)
+        offline.apply(shared.map { ProjectFolder(path: $0) } + [inactive])
+        precondition(offline.roots.isEmpty, "Unavailable projects must not start a host")
+        precondition(offline.folders.sharedPaths == shared && offline.unavailableNotice != nil)
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: false)
+        let projects = ProjectHost(endpointFile: file, port: port)
+        precondition(projects.roots == [first.path])
+        let client = HostClient(projects: projects, endpoint: file, port: port)
+        try await waitFor { client.connectedHost != nil }
+        guard let original = client.connectedHost else { preconditionFailure() }
+        precondition([ProjectFolder(path: first.path)].matchesSharedPaths(original.roots))
+        let wider = try HostEndpoint.read(from: directory.appending(path: "wider.json"), port: port)
+        precondition(wider.pid == original.pid && !projects.accepts(wider))
+        projects.apply(projects.folders)
+        precondition(client.connectedHost?.pid == original.pid)
+
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: false)
+        precondition(projects.accepts(original) && projects.roots == [first.path])
+        projects.apply(projects.folders)
+        precondition(!projects.accepts(original))
+        try await waitFor { client.connectedHost?.roots.count == 2 }
+        precondition(projects.roots == [first.path, moved.path])
+        precondition(projects.folders.last == inactive)
+        try FileManager.default.moveItem(at: first, to: directory.appending(path: "Former"))
+        try FileManager.default.moveItem(at: moved, to: directory.appending(path: "Elsewhere"))
+        projects.apply(projects.folders)
+        precondition(client.connectedHost == nil && projects.roots.isEmpty)
+        let saved = ProjectHost(endpointFile: directory.appending(path: "unused"), port: port)
+        precondition(saved.folders.sharedPaths == shared && saved.roots.isEmpty)
+        projects.apply([])
+        precondition(projects.unavailableNotice == nil)
+    }
+
     static func verifySetupMotion() {
         let start = Date()
         let wave = SetupMotion.welcome(start)
@@ -113,6 +155,7 @@ struct ClientTests {
         let stale = ProjectHost(endpointFile: endpoint, port: port)
         stale.useSavedProjects()
         precondition(stale.managesHost && stale.roots.isEmpty && !stale.accepts(valid))
+        try await verifySavedProjects(in: endpoint.deletingLastPathComponent(), port: port)
 
         let client = HostClient(projects: terminal, endpoint: endpoint, port: port)
         try await waitFor { client.snapshot?.sessions.count == 2 }

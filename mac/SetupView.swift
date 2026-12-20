@@ -30,7 +30,11 @@ struct SetupView: View {
                 }
             case .ready:
                 if projects.roots.isEmpty {
-                    introduction("Choose a project", "Share conversations in a folder and its subfolders with your device. Your agents keep their existing permissions.")
+                    if let notice = projects.unavailableNotice {
+                        introduction(notice, "Restore access to your saved folders or choose a new location.")
+                    } else {
+                        introduction("Choose a project", "Share conversations in a folder and its subfolders with your device. Your agents keep their existing permissions.")
+                    }
                     primary("Choose projects…", action: chooseProjects)
                 } else {
                     introduction("Pair your device", "Turn on Prompty and keep it nearby. Enter the code on the display when macOS asks. Then compare the second code on both screens.")

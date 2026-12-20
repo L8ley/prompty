@@ -4,29 +4,13 @@ This build targets the [standard ESP32-S3-Touch-AMOLED-1.75](https://docs.wavesh
 
 ## Build and check
 
-Use ESP-IDF 5.5.5 with the ESP32-S3 tools. Run these commands at the repository root in a shell with ESP-IDF activated. The first build downloads the locked components. The native tests require a C11 compiler. If you built the earlier Wi-Fi version, save `firmware/sdkconfig` outside this directory and move the original aside before the first build. ESP-IDF will generate a fresh configuration with NimBLE enabled. Reapply any local overrides after checking them against `sdkconfig.defaults`.
+Use ESP-IDF 5.5.5 with the ESP32-S3 tools. Run this command at the repository root in a shell with ESP-IDF activated. The first build downloads the locked components. The native tests require a C11 compiler. If you built the earlier Wi-Fi version, save `firmware/sdkconfig` outside this directory and move the original aside before the first build. ESP-IDF will generate a fresh configuration with NimBLE enabled. Reapply any local overrides after checking them against `sdkconfig.defaults`.
 
 ```sh
-cd firmware
-idf.py build
-python -m unittest discover -s tests -v
-(
-  set -e
-  json="$IDF_PATH/components/json/cJSON"
-  cc -std=c11 -Wall -Wextra -Werror -Imain tests/motion_test.c main/sprites.c -lz -o build/motion_test
-  build/motion_test
-  for name in controls capture protocol wire; do
-    cc -std=c11 -Wall -Wextra -Werror -Imain -I"$json" "tests/${name}_test.c" "$json/cJSON.c" -lm -o "build/${name}_test"
-    "build/${name}_test"
-  done
-  mb="$IDF_PATH/components/mbedtls/mbedtls"
-  cmake -S "$mb" -B build/mbedtls-test -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF
-  cmake --build build/mbedtls-test --target mbedcrypto --parallel 6
-  cc -std=c11 -Wall -Wextra -Werror -Imain -I"$json" -I"$mb/include" tests/identity_test.c "$json/cJSON.c" \
-    build/mbedtls-test/library/libmbedcrypto.a -lm -o build/identity_test
-  build/identity_test
-)
+npm run test:firmware
 ```
+
+This builds the firmware and runs the pairing and native tests without flashing a board. The display tests compare partial updates with full redraws on a virtual 466 × 466 RGB565 display. They also check the transcript during movement, corrections and confirmation.
 
 The firmware and the Mac preview share the RGB565 sprite pack and C decoder. The native motion test needs the system zlib headers and library. After editing [the shared art or transition timing](../web/companion.js), set `CHROME` to the path of a Chromium executable and run `node artwork.mjs` in this directory. Keep the generated `main/companions.bin` and `main/transitions.h` together. Rerun the native motion test and rebuild.
 
@@ -37,20 +21,6 @@ At boot, Prompty expands the pack into PSRAM. The display task follows the panel
 For display profiling, build with `idf.py -DPROMPTY_DISPLAY_PROFILE=ON build`. The USB monitor reports five-second totals. Divide `updates` by `window_ms / 1000` for screen updates per second. The counter measures completed transfers to the panel. A tick that sends both a sprite and an LVGL overlay counts once. A held frame with no transfers counts only toward `ticks`.
 
 Compare `transition_updates` with `transition_ticks` during pose changes and `listening_updates` with `listening_ticks` after the listening pose settles. `previews` counts changed, nonempty transcripts during recording. The profiler logs no words. `skipped` counts missed panel pulses, `timeouts` counts waits without a signal and `over_budget` counts ticks taking more than 16.67 ms through DMA completion. Rebuild with `-DPROMPTY_DISPLAY_PROFILE=OFF` to disable profiling.
-
-To check panel transfers and the transcript on a virtual 466 × 466 RGB565 display, run these commands inside `firmware` after the first firmware build. They compare partial updates with full redraws and check the transcript during movement, corrections and confirmation.
-
-```sh
-lvgl=managed_components/lvgl__lvgl
-cmake -S "$lvgl" -B build/lvgl-test -DLV_BUILD_CONF_PATH="$PWD/tests/lv_conf.h" \
-  -DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_BUILD_EXAMPLES=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
-cmake --build build/lvgl-test --target lvgl --parallel 6
-for name in transcript panel menu_art; do
-  cc -std=c11 -Wall -Wextra -Werror -Imain -I"$IDF_PATH/components/json/cJSON" -isystem "$lvgl" -DLV_KCONFIG_IGNORE \
-    -DLV_CONF_PATH="\"$PWD/tests/lv_conf.h\"" "tests/${name}_test.c" "main/${name}.c" \
-    build/lvgl-test/lib/liblvgl.a -lm -o "build/${name}_test" && "build/${name}_test" || exit 1
-done
-```
 
 ## Recover a USB installation
 
@@ -90,7 +60,7 @@ To restore an app on the same board with the same layout, extract the app partit
 
 ## Pair and use
 
-Follow the [Mac pairing instructions](https://l8ley.github.io/prompty/guide.html#pairing). The board accepts one owner. On the first connection, macOS asks for the six digits on the display. Prompty asks you to compare a second code before sharing conversations. Subsequent connections use the saved Bluetooth bond and a fresh signed challenge. When monitoring a development build, look for `Authenticated Bluetooth link` and `Bluetooth session ready`.
+Follow the [Mac pairing instructions](https://l8ley.github.io/prompty/guide.html#bluetooth). The board accepts one owner. On the first connection, macOS asks for the six digits on the display. Prompty asks you to compare a second code before sharing conversations. Subsequent connections use the saved Bluetooth bond and a fresh signed challenge. When monitoring a development build, look for `Authenticated Bluetooth link` and `Bluetooth session ready`.
 
 - Tap the companion to say hello. Hold a finger on the home screen to switch between Pip and Tuck. A local choice before pairing lasts until reboot or a host snapshot.
 - Swipe down from the top edge to see Bluetooth and battery status, adjust brightness or choose a companion. Swipe up to dismiss. Sleep keeps the display dark until you tap to wake it. The board saves brightness on release and restores it at startup.
